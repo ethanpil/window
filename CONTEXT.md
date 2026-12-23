@@ -1,23 +1,28 @@
 # Window — handoff notes
 
-A procedural window onto a landscape. It ships as one HTML file — no assets, no
-dependencies beyond Three.js r128 from a CDN — but is edited as many files under
-`src/` and joined by a dependency-free build script. Every seed produces a
-different place, and the same seed always produces the same place — at any
+A window onto a landscape that is made up afresh from a seed. The page is one
+HTML file, edited as many files under `src/` and joined by a dependency-free
+build script; beside it, `assets/` holds photographs, scans, baked models and
+recordings that it draws with, and Three.js r128 comes from a CDN. Every seed
+produces a different place, and the same seed always produces the same place — at any
 window size and any detail tier.
 
-- **Deliverable:** `index.html` (~635 KB, one file, built from `src/` and committed)
+- **Deliverable:** `index.html` (~770 KB, built from `src/`) and `assets/`
+  (~19 MB in all; a place fetches 2–4 MB of it, about 1 MB more with sound on),
+  both committed
 - **Runtime:** any browser with WebGL2 (it degrades on WebGL1 — see §5)
-- **Nothing is fetched but the page and Three.js.** Every texture is drawn on a
-  `<canvas>` at build time; every sound is synthesised from noise buffers.
+- **Everything in `assets/` is optional.** Opened from disk, in a sandboxed frame
+  or offline, the page draws and synthesises its own version of each thing.
+  `assets/CREDITS.md` says where every file came from; all are public domain.
 
 ---
 
 ## 1. Working on it
 
 Open `index.html` in a browser. That is the whole story for running it — it
-works straight from disk and in a sandboxed iframe, which is why it stays one
-file.
+works straight from disk and in a sandboxed iframe, which is why the page stays
+one file and never needs `assets/` — but serve the folder
+(`python3 -m http.server`) to see it as it is meant to look.
 
 ### The source and the build
 
@@ -28,6 +33,9 @@ src/js/NN-name.js   the script in 36 slices, joined in file-name order inside
                     one function scope ('use strict'); NN follows the numbered
                     sections of §2, with section 7 split by builder
 src/shaders/        GLSL: one .vert/.frag per material, shared pieces as .glsl
+assets/<kind>/      pictures, sound, and a data sheet <kind>.json; the build puts
+                    their names and hashes in the page as MANIFEST
+tools/bake/         the Python that made them (not needed to build)
 build.js            node build.js  → writes index.html
                     node build.js --check → fails if index.html is stale
                     node build.js --where N → the source of index.html line N
@@ -84,6 +92,8 @@ npm test -- --quick          the same with one seed / two lock sets in
   and add `--shots out` to write screenshots — then **look** at them.
   `--webgl1` runs the same loop with WebGL2 disabled and checks the page really
   ran on WebGL1 (the 96×96 resize warning is ignored in that mode only).
+- `assets.js` — the page comes up with no files, with files, and with slow files
+  while keys are pressed; and the recordings play at a sensible level.
 - `reshuffle.js` — `seed` and `seed#3` give the same scene description (`#note`,
   metre values masked): a reshuffle moves things, it never changes the place.
 - `determinism.js` — the same seed at 1600×900 and 2560×1080 builds the same
@@ -94,7 +104,8 @@ npm test -- --quick          the same with one seed / two lock sets in
   `8badf00d` × the four lock sets above) is hashed and compared with
   `tests/shader-hashes.json`. A build-system or refactoring change must leave
   it green; when a shader is *meant* to change, run `node shaders.js --update`
-  and commit the new file with it.
+  and commit the new file with it (with `--biomes a,b` only those are
+  rewritten, so the full run can be split).
 
 Browser tests need a WebGL2 Chromium and the network (Three.js comes from a
 CDN). The browser is `$WINDOW_BROWSER` (a path) if set, then Playwright's `msedge` channel,
@@ -107,6 +118,9 @@ SwiftShader (hosted runners have no GPU, so the rest runs locally).
 Not automated, but worth a run after shader work: the same scene loop with
 `--disable-webgl2` (a 96×96 texture-resize warning is expected on WebGL1), and a
 look at a few scenes at `t=golden`, framed and `s=winter,w=snowfall`.
+
+The tests run at one detail tier, `$WINDOW_TIER` (default 1, medium), whatever
+the page would choose for the machine.
 
 To read internals from a test, serve a copy with `var App = {};` replaced by
 `var App = window.__App = {};` (`tests/lib.js` does this).
@@ -153,13 +167,14 @@ The numbering is in the source and the file names; keep it.
  3. palettes & presets     palettes, WEATHERS, SEASONS, TIMES, BIOMES (with traits),
                            WINDOW_TYPES, FINISHES, FLOWERS, WIND_NAMES, tintPalette
  4. seed → world params    buildParams: the whole pure-data description
- 5. canvas texture factories   every texture, drawn with 2D canvas calls
+ 5. canvas texture factories   textures drawn with 2D canvas calls
+ 5b. assets (05-assets.js)  the files a place wants, fetched before it is built
  6. shared GLSL            shader(); the GLSL itself lives in src/shaders/
  7. the world              every builder, the shadow bakes
  8. layout / framing       window geometry, camera, resize, post-processing
  9. weather over time      updateWeather: drives every uniform from the clock
 10. 2D overlay             the canvas above the WebGL view
-11. ambient sound          synthesised, opt-in
+11. ambient sound          recordings over a synthesised fallback, opt-in
 12. loop                   the animation frame
 13. controls               the HUD
 ```
@@ -171,6 +186,7 @@ seed string
    ↓  parseSeed          →  { base, nonce, locks, valid }
    ↓  buildParams(P)     →  pure data: biome, weather, colours, counts,
    ↓                        terrain parameters. No Three.js objects.
+   ↓  assetsFor(P), Assets.ready  →  its files are fetched (12 s at most)
    ↓  buildWorld
        ├─ clearWorld / disposeDeep, applyView, sizeWindow
        ├─ makeHeightField(P)  → H(x,z), the analytic ground
@@ -188,6 +204,11 @@ seed string
 **`buildParams` is pure.** Same seed, same object, no outside state touched. This
 is what makes scene codes reproducible. Keep it that way. Anything per-world that
 the frame would otherwise recompute (`P.dryClear`, `P.mirageK`) is settled here.
+
+**The seed decides the place, never the files.** A world has the same layout with
+and without `assets/`, and at every tier: a builder takes its random draws first
+and only then asks `Assets.tex(key)`, which answers null when a file is not there.
+Anything new that needs randomness gets a stream of its own.
 
 **Builder order in `buildWorld`** (order matters — later builders read
 `App._shadows`, `App._boxes` and `App.Hm`):
@@ -537,6 +558,11 @@ per vertex.
   horizon), `hemi(n, amb)` (sky above, `uGroundCol` below), `gustWave`,
   `cloudShade` (the sky's own clouds projected along the sun), `skyMirror` (sky
   gradient and clouds along a reflected ray, no geometry).
+- `scan.glsl` — reading a scanned surface (colour detail about its mean, normals,
+  cavity) from three sides (`SCAN`).
+- `white-water.glsl` — falling water from a tile of threads (`FALLS`).
+- `opening.glsl` — `sunAt(p)`: the sun through the panes, with the glazing bars'
+  shadows, for the room and what stands on the sill.
 - `sprite.vert.glsl`/`sprite.frag.glsl` — billboard sprites from a 2×2 atlas,
   mirrored and tinted per instance, lit as a rounded crown (`spriteLight`).
 
@@ -552,6 +578,27 @@ must include it itself.**
 use moves to the back. Fair-weather skies reuse eight billowed cloud fields.
 `tex(canvas, repeat)`, `cnv(w, h)`. Sprites are 2×2 atlases (`makePropTexture`);
 `drawBranches` records its tips and `drawCrown` puts foliage on every one.
+
+### Assets
+
+`Assets` (05-assets.js) loads by key (`ground/turf.webp`), keeps the last few
+worlds' files within a memory budget, and gives up quietly. `assetsFor(P)` lists
+what a place wants at this tier; tier 0 takes the `-s` halves. A new file: bake
+it with `tools/bake/`, credit it, add its key to `assetsFor`, keep a fallback.
+Names match `ASSET_NAME` in `build.js`; textures are a power of two (WebGL1).
+
+| folder | what | made by |
+|---|---|---|
+| `sky/` | photographed skies as sqrt(x/(x+1)), their light and horizons (`sky.json`) | `skies.py` |
+| `ground/`, `room/` | scans as detail about a mean, with normal + cavity (`-n`) | `ground.py` |
+| `plants/` | plants, trees and sill things, path traced under six lights | `plants.py` |
+| `fx/` | waves, smoke, white water; animals from distance fields | `fx.py`, `beasts.py` |
+| `sound/` | field recordings cut to loops | `sound.py` |
+
+**Six-way light.** A plant's picture comes with two more: `-l` holds how much it
+shows of a light from the right, the left and above; `-m` from the front, from
+behind, and where it is leaf. `plants.frag` mixes them by where the sun really
+is, so one picture serves every hour, and leaves glow against the light.
 
 ### The builders
 
@@ -643,6 +690,16 @@ don't interleave, and inside the sky sphere (3,000 m).
 
 ### Quality governor
 
+`guessTier` picks a detail tier from the name of the graphics card; `govern`, in
+the loop, corrects it. Slow frames shed pixels, then instances. Most screens show
+16.7 ms however fast the machine is, so spare time can only be found by trying:
+quality is given back when frames are steady, and each failed try makes the next
+wait three times longer. In auto the tier climbs the same way, and the one that
+proved too much is remembered (`qFound` in `Prefs`) so it is not tried again.
+
+`qualityRatio` picks drawn pixels per CSS pixel: the tier's own, within a range
+of megapixels, so a phone is sharp at a low tier and a 5K monitor is not slow.
+
 `applyQuality()` rebuilds post targets and thins instance counts from the tail.
 Meshes whose instances make up whole features carry `userData.noTrim` and are
 left alone (instanced solids, the city, lamps and beacons, near crowns, boundary
@@ -653,11 +710,10 @@ billboards); grass, flowers and scattered props thin.
 ## 4c. Controls, preferences and the shell
 
 **`Prefs`** tries `localStorage`, then a cookie, then memory, so the page works
-in a sandboxed iframe. Stored: `panes qTier qAuto autoMin motion pinned tools
+in a sandboxed iframe. Stored: `panes qTier qAuto qFound autoMin motion pinned tools
 sound`. Sound is stored "armed" and starts on the first gesture.
 
-**Quality tiers** measure frame time and step up or down, at most 8 times per
-session (`qChanges`), with a settling delay so it can't oscillate.
+**Quality tiers** in auto step up or down at most 8 times per session (§4b).
 
 **Auto-refresh** counts only visible time, then calls `go(randomSeed())`.
 
@@ -686,10 +742,15 @@ world may be drawn there.
 ### The post pipeline
 
 ```
-scene → multisampled target (4×, supersampled 1.35–1.5×)
-      → bright pass (9 taps) → separable blur → composite → screen
-composite = box downsample + bloom + film grain   (the grade is in tone())
+scene → linear HDR target (R11F_G11F_B10F, multisampled, supersampled 1.15–1.5×)
+      → a chain of halvings and back up (bloom) → comp.frag → screen
+comp  = exposure + bloom, the film's curve (AgX), vignette, grain
 ```
+
+Everything is lit in linear light. `shareCommon` turns the colour uniforms from
+sRGB once, and materials that write colours straight in use `lin()`. Without a
+float target (tier 0, WebGL1) there is no post pass and `tone()` applies the same
+film to each fragment, so the picture matches.
 
 Two things are load-bearing and were both bugs:
 
@@ -716,8 +777,11 @@ for the coarsest grid.
 
 ### Light, fog and haze
 
-- **Tone:** `tone()` runs a shoulder on the brightest channel (a blue sky stays
-  blue), eases to per-channel roll-off near white, a small toe, then the grade.
+- **Sky:** `pickSky(P, hour)` chooses a photograph for the weather and hour, turned
+  so its sun is where the seed put the sun; its own light (`sky.json`) lights the
+  land, and its own horizon colours the haze (`PHOTO`). The drawn sky remains.
+- **Exposure** (31-weather.js) is set as a photographer would: open for dark
+  ground and shade, closed for sand and snow, up for a snowfall.
 - **Ambient:** `hemi(n, amb)` — sky from above, the ground's bounce (`uGroundCol`,
   from `App.albedo`) from below. AO (map G) dims ambient only, never the sun.
 - **Fog:** Beer–Lambert in clear air, closing to an exp² wall in mist and falling
@@ -727,8 +791,19 @@ for the coarsest grid.
   sky's blue in-scatter first, so dark things go blue with distance.
 - **Cloud shadows** are the sky's own cloud texture followed along the sun to a
   1 km deck (`cloudShade`).
-- **Water** takes depth from map B (Beer–Lambert body colour, a soft shore), and
-  reflects only the sky (`skyMirror`) — no geometry.
+- **Water** takes depth from map B (Beer–Lambert body colour, a soft shore), waves
+  from a baked tile, and at tier 1 and up mirrors the land: a small second
+  rendering of what stands on the shore (`drawMirror`), broken by the waves.
+- **Snow** lies by slope on the ground, stones, walls, roofs and leaves
+  (`uSnow`). The ground's own noise only matters in a thin fall.
+
+### The room
+
+`buildRoom` (29-room-post.js) sweeps joinery from sections (`mouldGeo` round the
+opening, `lengthGeo` for bars and sill). `room.frag` lights it from the opening as
+a rectangle of sky over a rectangle of land, exactly integrated, plus `sunAt`, a
+little fill, and a lamp after dark. `sillThings` stands up to two things on the
+sill, from a stream of their own. The sash opens outward to clear them.
 
 ### Procedural patterns must be band-limited
 
@@ -749,14 +824,25 @@ Frost is a textured plane inside the sash, behind the glazing bars.
 
 ## 6. Audio
 
-Opt-in (browsers require a gesture), synthesised, no samples.
+Opt-in (browsers require a gesture). A place starts on synthesised sound, and
+crosses over to recordings when they have come; a file that fails is left out and
+asked for again next time sound is switched on.
 
 ```
-three noise buffers (pink 19 s, brown 17 s, white 13 s)
-   → per-layer biquad + gain + HRTF panner
-   → dry bus → room low-pass → master
-   → wet send → convolution reverb (2.4 s stereo IR) → compressor → master
+recordings (assets/sound) → gain → [HRTF panner] ─┐
+synthesis: noise → biquad → gain → panner → syn ──┤→ dry → room low-pass → master
+                                      └ synWet ───┴→ wet → convolution reverb → master
 ```
+
+- **`Sound.wanted(P)`** is the list for a place: a wind that follows the gusts,
+  its water, its birds or crickets, rain, a city, thunderclaps.
+- **Loops** hold a quarter second of themselves wrapped round at each end and are
+  looped between `loopStart` and `loopEnd`, so the silence an MP3 encoder adds is
+  never played.
+- With recordings in, synthesised birds, frogs and small events are quiet; hawks and
+  visitors are not.
+
+The synthesis, which is all there is without files:
 
 - **Per-landscape beds**, **wind with a voice** tuned to what it blows through,
   **near / mid / far layers** for rain, surf and rivers.
@@ -764,7 +850,7 @@ three noise buffers (pink 19 s, brown 17 s, white 13 s)
   frogs, surf, waterfalls, events and visitors.
 - **Events:** drips, waves on rock, cars, twigs, ice ticks, frogs, crickets,
   distant thunder.
-- **The room:** a 3.4 kHz low-pass while the sash is closed, 17 kHz open.
+- **The room** (both): a 3.4 kHz low-pass while the sash is closed, 17 kHz open.
 - One `AudioContext` for the session; layers are replaced, never the context.
 
 ---
@@ -934,9 +1020,9 @@ tower without its podium, a hedge dashed. → `userData.noTrim`.
 1. **Weather that moves through** — cloud building, a shower crossing, mist
    burning off. Biggest gain for watching; highest regression risk (it mutates
    state everything reads and interacts with scene codes). Own pass, own checks.
-2. **The window sill** — a plant, a mug, ivy on the frame, a cat.
+2. **Curtains**, and rain drops on the glass that bend the view.
 3. **Distant rain shafts** under far cloud.
-4. **Dawn chorus curve** for birds; **bells on the hour** with the live clock.
+4. **Bells on the hour** with the live clock.
 5. **Place-specific reverb** (a fjord slaps, a snowfield is dead).
 6. **An append-only biome list for scene codes**, so a new landscape doesn't
    renumber old codes.
@@ -948,8 +1034,8 @@ tower without its podium, a hedge dashed. → `userData.noTrim`.
 - **More full-screen fragment work.** Supersampling already makes every fragment
   cost 2.25×.
 - **Fine high-contrast detail in motion.** That is the entire shimmer history.
-- **Mirrored geometry in water.** Tried, went badly. Water and wet ground reflect
-  the sky only, and that is enough.
+- **A full mirror of the scene in water.** The one there is draws only what stands
+  at the shore, small; wet ground reflects the sky only, and only in puddles.
 - **Screen-space depth of field.** Tried, was disliked.
 
 ---
@@ -958,7 +1044,7 @@ tower without its podium, a hedge dashed. → `userData.noTrim`.
 
 - **31 meshes set `frustumCulled = false`.** Right for camera-facing clouds and
   view-spanning sets, wasteful for some fixed ones.
-- **Auto detail stops adapting after 8 changes** (`App.qChanges < 8`).
+- **Auto detail stops adapting after 8 changes** (`App.qChanges`).
 - **Scene codes index sorted keys** (§2).
 - **Only declared features** (`App._features`) can be checked for visibility.
 - **Build time is the real budget.** A warm rebuild's sky dropped from 78 to

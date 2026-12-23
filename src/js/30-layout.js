@@ -37,9 +37,30 @@ function rebuildRoom() {
   buildRoom(App.scene, App.P, App.U);
   updateWeather(App.t);
 }
+/* Drawn pixels for each CSS pixel. A tier has a ratio of its own, and a range
+   of whole pictures it is good for, in megapixels: a phone's small screen gets
+   its fine pixels even at a low tier, and a wall of a monitor is drawn a
+   little softer rather than slowly. */
+var SHARP = [[0.8, 2.2], [1.3, 3.8], [2.2, 6.5], [3.6, 12]];
 function qualityRatio() {
-  var dpr = window.devicePixelRatio || 1;
+  var dpr = window.devicePixelRatio || 1, mp = window.innerWidth * window.innerHeight / 1e6 || 1, m = SHARP[App.qTier] || SHARP[1];
   var step = [1, 0.86, 0.72, 0.60][Math.min(App.quality, 3)];
-  return Math.max(0.55, Math.min(dpr, Q().pixel) * step);
+  return Math.max(0.55, Math.min(dpr, clamp(Q().pixel, Math.sqrt(m[0] / mp), Math.sqrt(m[1] / mp))) * step);
+}
+/* The detail to begin with, by what the graphics are called: a first guess,
+   which the frame times then correct (govern, in the loop). */
+function guessTier(gl) {
+  var name = '';
+  try {
+    name = String(gl.getParameter(gl.RENDERER));
+    var x = /^(webkit webgl|mozilla)?$/i.test(name) && gl.getExtension('WEBGL_debug_renderer_info');
+    if (x) name = String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL));
+  } catch (e) {}
+  var phone = Math.min(window.screen.width, window.screen.height) < 600, touch = (navigator.maxTouchPoints || 0) > 1;
+  if (/swiftshader|llvmpipe|softpipe|basic render|software/i.test(name)) return 0;
+  if (phone || (touch && /adreno|mali|powervr|xclipse/i.test(name))) return /mali-[4t]|adreno.*\b[2-5]\d\d\b|powervr/i.test(name) || (navigator.deviceMemory || 4) < 3 ? 0 : 1;
+  if (/rtx|radeon rx|radeon pro|geforce gtx 1[06-9]|arc\(?.*\ba\d|apple m\d/i.test(name)) return 2;
+  if (/intel.*(hd graphics|gma)|geforce [2-7]\d\d\b/i.test(name) && !/iris|uhd/i.test(name)) return 0;
+  return 1;
 }
 

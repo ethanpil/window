@@ -110,6 +110,8 @@ function serve(opts) {
   if (opts.expose) {
     if (html.indexOf('var App = {};') < 0) throw new Error('cannot expose App: "var App = {};" not found in ' + file);
     html = html.replace('var App = {};', 'var App = window.__App = {};');
+    /* one detail tier throughout ($WINDOW_TIER, medium if not set), whatever the page would guess for this machine */
+    html = html.replace('<head>', '<head><script>try { localStorage.setItem("window-prefs-v1", \'{"qAuto":false,"qTier":' + (parseInt(process.env.WINDOW_TIER || '1', 10) || 0) + '}\'); } catch (e) {}</script>');
   }
   if (opts.transform) html = opts.transform(html);
   var srv = http.createServer(function (req, res) {

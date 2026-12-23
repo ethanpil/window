@@ -96,27 +96,35 @@ function loop() {
     }
   }
 
-  /* keep it smooth: shed pixels, then blades, if the machine is struggling */
+  govern(t, dt);
+}
+
+/* Keep it smooth. Slow frames shed pixels, then blades, and give them back
+   once there is time again; on most screens a frame never takes less than
+   16.7 ms, so "time again" can only be found by trying. Each try that fails
+   makes the next one wait longer. In auto the detail tier settles the same
+   way: it steps down when shedding was not enough, steps up after a good
+   steady spell, and remembers the tier that proved too much. */
+function govern(t, dt) {
   App.frameAvg = App.frameAvg * 0.94 + (dt * 1000) * 0.06;
   if (t - App.lastChange > 2.4) {
-    if (App.frameAvg > 26 && App.quality < 3) { App.quality++; applyQuality(); App.lastChange = t; }
-    else if (App.frameAvg < 13.5 && App.quality > 0) { App.quality--; applyQuality(); App.lastChange = t; }
-  }
-  /* in auto, settle on a detail tier once we have seen real frames */
-  if (App.qAuto && !switching && App.qChanges < 8) {
-    App.qSettle += dt;
-    if (App.qSettle > 5) {
-      App.qSettle = 0;
-      var want = App.qTier;
-      if (App.frameAvg > 30 && App.qTier > 0) want = App.qTier - 1;
-      else if (App.frameAvg < 11 && App.quality === 0 && App.qTier < QUALITY.length - 1) want = App.qTier + 1;
-      if (want !== App.qTier) {
-        App.qTier = want;
-        App.qChanges++;
-        setTier(App.qTier, true);
-      }
+    if (App.frameAvg > 26 && App.quality < 3) {
+      if (App.gaveBack && t - App.gaveBack < 20) App.qWait = Math.min(App.qWait * 3, 240);
+      App.quality++; applyQuality(); App.lastChange = t;
+    } else if (App.frameAvg < 17.6 && App.quality > 0 && t - App.lastChange > App.qWait) {
+      App.quality--; applyQuality(); App.lastChange = App.gaveBack = t;
     }
   }
+  if (!App.qAuto || switching || App.waiting || App.qChanges > 7) return;
+  App.qSettle += dt;
+  if (App.frameAvg > 19 || App.quality > 0) App.qGood = 0; else App.qGood += dt;
+  var want = App.qTier;
+  if (App.qSettle > 5 && App.frameAvg > (App.quality > 2 ? 26 : 30) && App.quality > 1 && want > 0) { want--; App.qCap = want; }
+  else if (App.qGood > (App.frameAvg < 11 ? 5 : 14) && want < App.qCap) want++;
+  if (want === App.qTier) return;
+  App.qChanges++;
+  Prefs.set('qFound', [want, App.qCap]);
+  setTier(want, true);
 }
 
 function setTier(tier, keepAuto) {
@@ -126,6 +134,7 @@ function setTier(tier, keepAuto) {
   if (!keepAuto) { App.qAuto = false; App.qChanges = 99; }
   App.quality = 0;
   App.frameAvg = 16;
+  App.qSettle = App.qGood = App.gaveBack = 0;
   updateHUD(App.P);
   transition(null, 320, seed);
 }

@@ -7,18 +7,18 @@
    touches.
 
      node shaders.js [--quick] [--biomes a,b]   compare (--quick: the first two lock sets)
-     node shaders.js --update                   rewrite shader-hashes.json from the full matrix */
+     node shaders.js --update [--biomes a,b]    rewrite shader-hashes.json (or only the scenes of those biomes) */
 'use strict';
 var fs = require('fs'), path = require('path'), crypto = require('crypto');
 var lib = require('./lib');
 
-lib.parse('node shaders.js [--quick] [--biomes a,b] | node shaders.js --update', ['biomes'], ['quick', 'update']);
+lib.parse('node shaders.js [--quick] [--biomes a,b] | node shaders.js --update [--biomes a,b]', ['biomes'], ['quick', 'update']);
 
 var SNAPSHOT = path.join(__dirname, 'shader-hashes.json');
 var SEED = '8badf00d';
 var LOCKS = ['t=afternoon,w=clear,v=bare', 't=night,w=rainstorm,v=bare', 't=golden,w=fair', 's=winter,w=snowfall,v=bare'];
 var quick = lib.flag('quick'), update = lib.flag('update');
-if (update && (quick || lib.option('biomes'))) lib.usage('--update writes the full matrix: do not combine it with --quick or --biomes');
+if (update && quick) lib.usage('--update writes all four lock sets: do not combine it with --quick');
 var all = lib.biomes();
 var biomes = lib.option('biomes') ? lib.option('biomes').split(',') : all;
 var locks = quick ? LOCKS.slice(0, 2) : LOCKS;
@@ -70,7 +70,8 @@ function collect() {
   await browser.close(); srv.close();
 
   if (update) {
-    var ordered = {};
+    var ordered = {}, old = lib.option('biomes') && fs.existsSync(SNAPSHOT) ? JSON.parse(fs.readFileSync(SNAPSHOT, 'utf8')) : {};
+    for (var o in old) if (!got[o]) got[o] = old[o];
     Object.keys(got).sort().forEach(function (k) { ordered[k] = got[k]; });
     fs.writeFileSync(SNAPSHOT, JSON.stringify(ordered, null, 1) + '\n');
     var distinct = new Set([].concat.apply([], Object.keys(got).map(function (k) { return got[k]; })));

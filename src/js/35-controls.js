@@ -301,7 +301,7 @@ function bindUI() {
     var cur = App.qAuto ? 0 : App.qTier + 1;
     var next = (cur + 1) % Q_STEPS.length;
     if (next === 0) {
-      App.qAuto = true; App.qChanges = 0; App.qSettle = 0;
+      App.qAuto = true; App.qChanges = 0; App.qSettle = App.qGood = 0; App.qCap = 3;
       Prefs.set('qAuto', true);
       updateHUD(App.P);
     } else {

@@ -537,7 +537,7 @@ void main(){
   lit += uSunCol * lin(uTip) * pow(max(dot(normalize(vW - uCamPos), normalize(uSunDir)), 0.0), 4.0) * graze * fieldK * 0.35 * sh * (1.0 - uSnow);
   vec3 Vw = normalize(uCamPos - vW), Rw = reflect(-Vw, vN);
   vec3 skyR = mix(horizonAt(Rw, uFogCol, uSunDir), uZenith, smoothstep(0.0, 0.6, Rw.y));
-  float Fw = 0.02 + 0.98 * pow(1.0 - max(dot(vN, Vw), 0.15), 5.0);     /// (rough ground is never quite a mirror)
+  float Fw = 0.02 + 0.98 * pow(1.0 - max(dot(vN, Vw), 0.32), 5.0);     /// (rough ground is never quite a mirror)
   /// dry sand is brightest looking down-sun (each grain hides its own
   /// shadow): a broad glow round the shadow of your own head
   lit *= 1.0 + uSand * 0.22 * pow(max(dot(Vw, normalize(uSunDir)), 0.0), 6.0) * sh * (1.0 - uWet);
@@ -551,7 +551,7 @@ void main(){
     vec3 wat = mix(body, skyW, Fr * 0.85) + uSunCol * pow(max(dot(Rr, normalize(uSunDir)), 0.0), 60.0) * sh * 0.5;
     lit = mix(lit, wat, rivM);
   }
-  lit = mix(lit, skyR, max(uWet * mix(Fw * 0.5 * smoothstep(0.75, 0.97, vN.y), 0.7, pud), shore * (1.0 - under) * Fw * 0.45));
+  lit = mix(lit, skyR, max(uWet * mix(Fw * 0.5 * smoothstep(0.75, 0.97, vN.y), 0.62, pud), shore * (1.0 - under) * Fw * 0.45));
   float laid = snowLaid(lieN, texture2D(uTex, vW.xz * 0.09).r, vN.y);
   /// hollows go a little blue, the crust has a fine grain, drifts read in the light.
   /// Lit like everything else (scaled so a clear midday matches the old flat

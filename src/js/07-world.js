@@ -306,10 +306,14 @@ function start() {
     if (e.matches) { App.mouseMotion = false; App.pointer.tx = 0; App.pointer.ty = 0; }
     updateHUD(App.P);
   });
-  App.qTier = clamp(Prefs.get('qTier', 1), 0, QUALITY.length - 1);
+  /* the tier chosen; in auto, the one found last time, or a guess */
   App.qAuto = Prefs.get('qAuto', true);
+  var small = Math.min(window.screen.width, window.screen.height) < 600, found = Prefs.get('qFound', null) || [guessTier(renderer.getContext()), small ? 2 : 3];
+  App.qCap = clamp(found[1], 0, QUALITY.length - 1);
+  App.qTier = clamp(App.qAuto ? found[0] : Prefs.get('qTier', found[0]), 0, QUALITY.length - 1);
   App.qChanges = 0;
-  App.qSettle = 0;
+  App.qSettle = App.qGood = App.gaveBack = 0;
+  App.qWait = 6;
   App.pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 
   window.addEventListener('resize', layout);
