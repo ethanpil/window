@@ -28,19 +28,16 @@ function pushBox(B, cx, cy, cz, hx, hy, hz, rot, rz) {
     B.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
 }
-/* a0 turns the base polygon: a four-sided cone from angle 0 is a diamond whose
-   corners land on the wall faces; from pi/4 it is square to the walls */
-function pushCone(B, cx, cy, cz, r, h, seg, invert, a0) {
+function pushCone(B, cx, cy, cz, r, h, seg) {
   var start = B.pos.length / 3, i;
-  a0 = a0 || 0;
   for (i = 0; i < seg; i++) {
-    var a = a0 + (i / seg) * 6.2832, a2 = a0 + ((i + 1) / seg) * 6.2832;
+    var a = (i / seg) * 6.2832, a2 = ((i + 1) / seg) * 6.2832;
     var x1 = Math.cos(a) * r, z1 = Math.sin(a) * r, x2 = Math.cos(a2) * r, z2 = Math.sin(a2) * r;
     var ny = r / Math.max(h, 0.001) * 0.5;
     B.pos.push(cx, cy + h, cz, cx + x1, cy, cz + z1, cx + x2, cy, cz + z2);
-    for (var k = 0; k < 3; k++) { B.nor.push(Math.cos(a + 0.5) * (invert ? -1 : 1), ny, Math.sin(a + 0.5) * (invert ? -1 : 1)); B.rib.push(0); }
+    for (var k = 0; k < 3; k++) { B.nor.push(Math.cos(a + 0.5), ny, Math.sin(a + 0.5)); B.rib.push(0); }
     var o = start + i * 3;
-    B.idx.push(o, o + 1, o + 2);
+    B.idx.push(o, o + 2, o + 1);
   }
   /* four to six sides is a roof or a spire, its arrises sharp; more is round */
   if (seg >= 8) markSmooth(B, start);
@@ -116,13 +113,14 @@ var LANDMARKS = {
   watertank:  { biomes: ['desert', 'saltflat', 'savanna', 'farmland', 'hayfield'], scale: [8, 12], body: '#9aa0a2', trim: '#6f7476' },
   jetty:      { biomes: ['lakefront', 'coast', 'marsh', 'river'], scale: [6, 9], body: '#6a5a45', trim: '#4e4235' }
 };
-/* What each landmark is built of, for solidMat's facade grain (metres). */
+/* What each landmark is built of, for solidMat's facade grain (metres).
+   round: laid round the tower; 2: its roof too. */
 var LANDMARK_FACADE = {
   barn:       { kind: 0, win: 0.25, bay: 3.2, roof: 1, doorW: 3.0, doorH: 3.2 },
   house:      { kind: 3, win: 0.85, bay: 2.6, roof: 0, doorW: 1.0, doorH: 2.1 },
   cabin:      { kind: 1, win: 0.6, bay: 2.4, roof: 0, lit: 1, doorW: 0.9, doorH: 2.0 },
   tower:      { kind: 3, win: 0.12, bay: 2.2, roof: 0, doorW: 1.0, doorH: 2.0 },
-  windmill:   { kind: 2, win: 0.22, bay: 2.5, roof: 0, doorW: 1.0, doorH: 2.0, round: 1 },
+  windmill:   { kind: 2, win: 0.22, bay: 2.5, roof: 0, doorW: 1.0, doorH: 2.0, round: 2 },
   lighthouse: { kind: 2, win: 0.18, bay: 2.0, roof: 1, doorW: 0.9, doorH: 2.0, round: 1 },
   silo:       { kind: 5, win: 0, bay: 3, roof: 1, doorW: 0, round: 1 },
   smokestack: { kind: 4, win: 0.15, bay: 2.4, roof: 0, doorW: 0, round: 1 },
@@ -164,7 +162,7 @@ function landmarkGeo(kind, R) {
      one, which is what lets a roof sit on a wall of a different shade. */
   var trims = [];
   var mark = function (fn) { var a0 = B.rib.length; fn(); trims.push(a0, B.rib.length); };
-  var smokeAt = null;            /* where a chimney top actually is, if the shape knows */
+  var smokeAt = null, round = 0;            /* where a chimney top actually is, if the shape knows */
   if (kind === 'lighthouse') {
     /* the tower's sides sweep in a curve, then a moulding, the gallery and
        its railing, the glazed lantern under a domed roof */
@@ -200,8 +198,9 @@ function landmarkGeo(kind, R) {
     var tap = R.range(0.72, 1.0), spin = R.range(0, 1.571);
     var fallen = R.range(0, 0.62), fallAt = R.range(0, 6.283);
     if (rnd) {
-      pushCyl(B, 0, 0, 0, tw * 1.22, tw * 1.08, th * 0.11, 14);
-      pushCyl(B, 0, th * 0.10, 0, tw, tw * tap, th * 0.90, 14);
+      round = 1;
+      pushCyl(B, 0, 0, 0, tw * 1.22, tw * 1.08, th * 0.11, 28);
+      pushCyl(B, 0, th * 0.10, 0, tw, tw * tap, th * 0.90, 28);
     } else {
       pushBox(B, 0, th * 0.055, 0, tw * 1.22, th * 0.055, tw * 1.22, spin);
       pushBox(B, 0, th * 0.5, 0, tw, th * 0.5, tw, spin);
@@ -246,7 +245,8 @@ function landmarkGeo(kind, R) {
         for (i = 0; i < 7; i++) pushBox(B, -hw * 0.5, hh + rise * 0.5 - 0.004, (i / 3 - 1) * hd * 0.94, rl * 0.98, 0.008, 0.008, 0, sl);
       } else pushBox(B, -hw * 0.5 - 0.016, hh + rise * 0.5, 0, rl, 0.014, hd * 1.10, 0, sl);
     });
-    pushBox(B, hw * 0.66, hh + rise + 0.09, 0, 0.045, 0.14, 0.045, R.range(0, 0.5));   /* chimney */
+    var ch0 = hh + rise * 0.34 - 0.05, ch1 = hh + rise + 0.23;                          /* the chimney, up through the slope */
+    pushBox(B, hw * 0.66, (ch0 + ch1) * 0.5, 0, 0.045, (ch1 - ch0) * 0.5, 0.045, R.range(0, 0.5));
     if (R.f() < 0.55) pushBox(B, -hw - 0.13, hh * 0.34, 0, 0.14, hh * 0.34, hd * 0.66, 0);
   } else if (kind === 'smokestack') {
     /* a works chimney on the shell of its engine house */
@@ -331,7 +331,7 @@ function landmarkGeo(kind, R) {
      instead of standing on air */
   if (kind !== 'jetty') for (i = 1; i < B.pos.length; i += 3) if (B.pos[i] < 1e-4) B.pos[i] = -0.15;
   var geo = finishGeo(B);
-  geo.userData.smoke = smokeAt;
+  geo.userData.smoke = smokeAt; geo.userData.round = round;
   return geo;
 }
 
@@ -383,7 +383,8 @@ function pushRoofBand(B, y0, w0, y1, w1, under) {
     pushFace(B, [at(-1, y0, w0), at(1, y0, w0), at(1, y1, w1), at(-1, y1, w1)], [0, under ? y0 + 1 : (y0 + y1) * 0.5 - w0, 0]);
   }
 }
-function buildLandmark(scene, P, R, U, H) {
+/* G: the land itself (makeHeightField); H: the surface drawn of it */
+function buildLandmark(scene, P, R, U, H, G) {
   if (/penthouse|bridge|cascade|canyon/.test(P.biomeKey)) { App.landmark = null; return; }
   var opts = landmarksIn(P);
   /* Whether there is one, what it is and how big are part of what this place
@@ -441,16 +442,25 @@ function buildLandmark(scene, P, R, U, H) {
     for (var q = 0; q < 4; q++) { var h = cornerY(px, pz, q); lo = Math.min(lo, h); hi = Math.max(hi, h); }
     return (P.waterY != null && lo < P.waterY + 0.6) || hi - lo > Math.max(2.5, sz * 0.2);
   };
+  /* nor behind a buttress or a hill: the line from the window to its upper
+     half runs clear of the ground (on the land itself, not the mesh, so the
+     answer is the same at every level of detail) */
+  var hidden = function (px, pz) {
+    var top = G(px, pz) + sz * 0.6;
+    for (var t = 0.06; t < 0.95; t += 0.02) if (G(px * t, pz * t) > P.win.cy + (top - P.win.cy) * t) return true;
+    return false;
+  };
   var a, dist, x, z, ok = false;
-  for (var att = 0; att < 40; att++) {
+  /* (a fjord has few places level enough and in sight: keep looking, and nearer) */
+  for (var att = 0; att < 200; att++) {
     var lt = lims[att < 20 ? 0 : (att < 30 ? 1 : 2)];
     a = side * R.range(lt * 0.22, lt);
-    dist = R.range(near, far);
+    dist = R.range(att < 60 ? near : near * 0.55, far);
     x = Math.sin(a) * dist; z = -Math.cos(a) * dist;
     if (!wet(x, z)) {
       /* the shape is drawn at the first dry centre, where it always was */
       if (!lgeo) { lgeo = landmarkGeo(kind, R); lgeo.computeBoundingBox(); bb = lgeo.boundingBox; }
-      if (!cornersWet(x, z)) { ok = true; break; }
+      if (!cornersWet(x, z) && !hidden(x, z)) { ok = true; break; }
     }
     side = -side;
   }
@@ -471,7 +481,10 @@ function buildLandmark(scene, P, R, U, H) {
       lp.needsUpdate = true;
     }
   }
-  var mat = solidMat(U, L.body, { rib: 0, grain: 0, spines: 0, body2: L.trim, twoTone: 1, facade: LANDMARK_FACADE[kind] });
+  /* a tower is round or square as it was drawn */
+  var fac = Object.assign({}, LANDMARK_FACADE[kind]);
+  if (lgeo.userData.round) fac.round = lgeo.userData.round;
+  var mat = solidMat(U, L.body, { rib: 0, grain: 0, spines: 0, body2: L.trim, twoTone: 1, facade: fac });
   instanceSolid(scene, lgeo, [[x, y, z, sz, 0, 1, 1]], mat);
   App._shadows.push([x, y, z, sz * 0.30, 0.85, sz]);
   if (kind === 'windmill') {

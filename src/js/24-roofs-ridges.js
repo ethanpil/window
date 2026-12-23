@@ -30,7 +30,7 @@ function buildRoofs(scene, P, R, U, items) {
   pushCyl(D, 0, 0, 0, 0.022, 0.010, 1.0, 8);          /* an aerial: a mast, its dipoles, a dish and stays */
   for (l = 0; l < 5; l++) pushBox(D, 0, 0.55 + l * 0.09, 0, 0.006, 0.006, 0.13 - l * 0.014, l * 1.5708);
   pushCyl(D, 0.05, 0.40, 0, 0.05, 0.05, 0.09, 10);
-  for (l = 0; l < 3; l++) { var ga = l * 2.0944, gl = Math.sqrt(0.6 * 0.6 + 0.22 * 0.22) * 0.5; pushBox(D, Math.cos(ga) * 0.11, 0.30, -Math.sin(ga) * 0.11, gl, 0.0025, 0.0025, ga, -Math.atan2(0.6, 0.22)); }
+  for (l = 0; l < 3; l++) { var ga = l * 2.0944, gl = Math.sqrt(0.6 * 0.6 + 0.22 * 0.22) * 0.5; pushBox(D, Math.cos(ga) * 0.11, 0.30, Math.sin(ga) * 0.11, gl, 0.0025, 0.0025, ga, -Math.atan2(0.6, 0.22)); }
   var mast = finishGeo(D);
   var E = { pos: [], nor: [], idx: [], rib: [] };
   pushCyl(E, 0, 0, 0, 0.5, 0.44, 0.10, 20); pushCyl(E, 0, 0.10, 0, 0.36, 0.30, 0.12, 20); pushCyl(E, 0, 0.22, 0, 0.20, 0.10, 0.22, 20);      /* a spire stepped up from its drums */

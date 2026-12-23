@@ -116,13 +116,20 @@ function bridgeGeo(P, R, H) {
   P.bridgeLamps = lamps;
   /* the ground under the bridge line, in the deck's own frame */
   var gAt = function (x) { return H(x, P.bridgeZ) - P.bridgeDeck; };
+  /* the lowest of it under a foot hx by hz about (cx, cz), or the river: a
+     wide pier set on its middle stood on air down the slope */
+  var footAt = function (cx, cz, hx, hz) {
+    var lo = 1e9;
+    for (var fi = -2; fi <= 2; fi++) for (var fj = -2; fj <= 2; fj++) lo = Math.min(lo, H(cx + fi * 0.5 * hx, P.bridgeZ + cz + fj * 0.5 * hz) - P.bridgeDeck);
+    return Math.max(-drop, lo);
+  };
   if (kind === 'suspension') {
     var towH = drop * R.range(0.42, 0.72), tx = span * R.range(0.20, 0.30);
     for (i = -1; i <= 1; i += 2) {
       /* the legs go all the way down, to the river or the gorge side */
       /* and stand beside the deck, their inner faces behind the kerb: on a
          narrow deck legs set on it stood in the traffic lanes */
-      var legBot = Math.max(-drop, gAt(i * tx)) - 1.5, legZ = deckW * 0.5 + 0.6;
+      var legBot = footAt(i * tx, 0, 2.9, deckW * 0.5 + 3.2) - 1.5, legZ = deckW * 0.5 + 0.6;
       for (var sgn = -1; sgn <= 1; sgn += 2) {
         pushTaper(B, i * tx, sgn * legZ, legBot, 1.75, 1.45, towH, 1.05, 0.95);
         pushTaper(B, i * tx, sgn * legZ, towH, 1.3, 1.2, towH + 0.5, 1.1, 1.0);              /* the saddle housing */
@@ -225,7 +232,7 @@ function bridgeGeo(P, R, H) {
       }
     }
     for (i = 0; i <= arches; i++) {
-      var cxp = -span * 0.5 + aw * i, foot = Math.max(-drop, gAt(cxp)) - 2.5, end = i === 0 || i === arches;
+      var cxp = -span * 0.5 + aw * i, foot = footAt(cxp, 0, pierW * 1.12, zw + pierW * 1.25) - 2.5, end = i === 0 || i === arches;
       var bx0 = cxp - (i === 0 ? pierW * 0.6 : pierW), bx1 = cxp + (i === arches ? pierW * 0.6 : pierW), xm = (bx0 + bx1) * 0.5, xh = (bx1 - bx0) * 0.5;
       /* the wall between two arches, and the pier under it */
       pushBox(B, xm, (top0 + spring) * 0.5, 0, xh, (top0 - spring) * 0.5, zw, 0);
@@ -262,7 +269,7 @@ function bridgeGeo(P, R, H) {
     var piers = R.int(2, 4);
     for (i = 0; i < piers; i++) {
       var qx = (i / (piers - 1) - 0.5) * span * 0.72;
-      var qf = Math.max(-drop, gAt(qx)) - 2.0;
+      var qf = footAt(qx, 0, 2.0, deckW * 0.42) - 2.0;
       pushTaper(B, qx, 0, qf, 2.0, deckW * 0.42, gBot - 1.0, 1.25, deckW * 0.36);
       pushTaper(B, qx, 0, gBot - 1.0, 1.7, deckW * 0.45, gBot - 0.2, 1.7, deckW * 0.45);
     }
@@ -354,10 +361,10 @@ function vehicleGeo(wheels) {
   var loft = function (rows, p, own, caps, ab) {      /* rows: rings of [x, y, z], all alike, back to front */
     var i0 = idx.length, m = rows[0].length, b0 = pos.length / 3, i, k;
     rows.forEach(function (r, ri) { r.forEach(function (v, vi) { var q = ab ? ab(ri, vi) : [v[3], 0]; add(v[0], v[1], v[2], p, own, q[0], q[1]); }); });
-    for (i = 0; i < rows.length - 1; i++) for (k = 0; k < m - 1; k++) { var o = b0 + i * m + k; idx.push(o, o + m, o + 1, o + 1, o + m, o + m + 1); }
+    for (i = 0; i < rows.length - 1; i++) for (k = 0; k < m - 1; k++) { var o = b0 + i * m + k; idx.push(o, o + 1, o + m, o + 1, o + m + 1, o + m); }
     if (caps) [0, rows.length - 1].forEach(function (ri) {
       var c0 = pos.length / 3; rows[ri].forEach(function (v) { add(v[0], v[1], v[2], p, own, v[3]); });
-      for (k = 1; k < m - 1; k++) if (ri) idx.push(c0, c0 + k + 1, c0 + k); else idx.push(c0, c0 + k, c0 + k + 1);
+      for (k = 1; k < m - 1; k++) if (ri) idx.push(c0, c0 + k, c0 + k + 1); else idx.push(c0, c0 + k + 1, c0 + k);
     });
     close(i0);
   };

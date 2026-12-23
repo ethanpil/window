@@ -422,7 +422,7 @@ doesn't list them.
 - `App.Hm` — a bilinear sampler of the **mesh that was actually built**.
 
 The mesh is a fan of cells in front of the window (`FAN`, `QUALITY[tier].fan` =
-rings × rays): rows of rays from just behind the wall, rings spaced further apart
+rays × rings): bearings from just behind the wall, rings spaced further apart
 with distance, so a cell covers about the same part of the picture wherever it
 is. `terrainCellAt(d, n)` is a cell's depth at `d`. Outside the fan `App.Hm`
 falls back on `H`. (A square grid warped toward the middle spent most of its
@@ -525,7 +525,7 @@ and finished once:
 ```js
 pushBox (B, cx,cy,cz, hx,hy,hz, rot)     // half-extents, rotation about Y
 pushCyl (B, cx,cy,cz, r0,r1, h, seg)     // r0 bottom radius, r1 top
-pushCone(B, cx,cy,cz, r, h, seg, invert, a0)     // a0 start angle (π/4: square roofs)
+pushCone(B, cx,cy,cz, r, h, seg)
 pushTube(B, path, radii, seg, ribs)      // ribs = {n, amp} pleats the cross-section
 limbPath(from, to, ctrl, radius, steps) → {path, radii}
 markSmooth(B, start)                     // vertices from start on are a round surface
@@ -789,17 +789,18 @@ Two things are load-bearing and were both bugs:
   anti-aliasing. **If WebGL2 is unavailable the post pass is skipped entirely.**
   Because the grade lives in `tone()`, a frame without post looks the same.
 
-Camera: 52° vertical FOV, near plane **0.3**, far 7000. Terrain is 4800 m across.
+Camera: 52° vertical FOV, near plane **0.3**, far 7000. The ground reaches 2400 m ahead,
+75° to either side.
 The sky sphere has radius 3000.
 
 ### Quality tiers
 
 | tier | ground fan | shadow grid | drawn texture | supersample | post |
 |---|---|---|---|---|---|
-| low | 150 × 140 | 96 | 256 | – | off |
-| medium | 210 × 190 | 132 | 256 | 1.15 | on |
-| high | 300 × 260 | 180 | 512 | 1.5 | on |
-| ultra | 400 × 340 | 244 | 512 | 1.5 | on |
+| low | 166 × 140 | 96 | 256 | – | off |
+| medium | 234 × 190 | 132 | 256 | 1.15 | on |
+| high | 334 × 260 | 180 | 512 | 1.5 | on |
+| ultra | 444 × 340 | 244 | 512 | 1.5 | on |
 
 The world must not depend on the tier (§2): heights use `terrainCellAt` sized
 for the coarsest grid.

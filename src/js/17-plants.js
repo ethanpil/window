@@ -168,7 +168,7 @@ function buildHeath(scene, P, U, H, ok) {
   var HR = RNG(P.base + '/build/heath' + (P.nonce ? '/' + P.nonce : '')), Y = moorYear(P);
   var lin = function (h) { return new THREE.Color(h).convertSRGBToLinear(); };
   var kinds = [
-    { M: M, want: P.coverCount * Q().grassMul / 15, h: 1.5, a: lin(P.seasonKey === 'winter' ? '#584a30' : '#4f5a2e'), b: lin('#6d6a3a'), o: { sway: 0.2, k: 0.7, petal: lin(Y[0]), tile: 0, bells: true } },
+    { M: M, want: P.coverCount * Q().grassMul / 15, h: 1.5, a: lin(P.seasonKey === 'winter' ? '#584a30' : '#4f5a2e'), b: lin('#6d6a3a'), o: { sway: 0.2, k: 0.7, petal: Y[0], tile: 0, bells: true } },
     { M: G, want: P.coverCount * Q().grassMul / 22, h: 1.35, a: lin(Y[2]), b: lin(Y[3]), o: { sway: 0.5, k: 0.9 } }
   ];
   return kinds.map(function (K, ki) {

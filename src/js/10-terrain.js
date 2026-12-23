@@ -5,7 +5,7 @@
    hundred further out), its columns are bearings, wide enough for the widest
    screen. Past its edges the ground is still there to be asked about (H),
    only not drawn. */
-var FAN = { z: 10, half: 1.17, r0: 6, r1: 2410, k: 4.888, c: 60 / 4.888 };
+var FAN = { z: 10, half: 1.30, r0: 6, r1: 2410, k: 4.888, c: 60 / 4.888 };
 function fanRadius(v) { return (FAN.r0 + FAN.c) * Math.exp(FAN.k * v) - FAN.c; }
 /* the spacing of the rows d metres out, with n of them. Shapes that must read
    on every tier (a mesa's cliff) size themselves for the coarsest, so the

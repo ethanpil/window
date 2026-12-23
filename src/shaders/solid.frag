@@ -38,6 +38,9 @@ float vn3(vec3 p){
              mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
 void main(){
+  /// what is hashed from it must be the same all over a face: the varying is
+  /// not, by a rounding, and lit windows broke into static
+  float seedQ = floor(vSeed * 256.0 + 0.5) / 256.0;
   vec3 Nw = normalize(vNrm); float hollow = 1.0; vec3 det = vec3(1.0);
 #ifdef SCAN
   {
@@ -56,7 +59,7 @@ void main(){
     vec2 hd = normalize(nf.xz + vec2(1e-5, 0.0));
     vec3 T = mix(vec3(-hd.y, 0.0, hd.x), vec3(1.0, 0.0, 0.0), flat_), V = mix(normalize(vec3(-nf.x * nf.y, 1.0 - nf.y * nf.y, -nf.z * nf.y) + vec3(0.0, 1e-5, 0.0)), vec3(0.0, 0.0, 1.0), flat_);
     vec2 q = vec2(dot(vMet, T), dot(vMet, V));
-    if (uFac2.z > 0.5 && part < 0.5) q.x = atan(dot(vMet.xz, vec2(-vToCam.y, vToCam.x)), dot(vMet.xz, vToCam) + 1e-5) * length(vMet.xz);
+    if (uFac2.z > (part < 0.5 ? 0.5 : 1.5)) q.x = atan(dot(vMet.xz, vec2(-vToCam.y, vToCam.x)), dot(vMet.xz, vToCam) + 1e-5) * length(vMet.xz);
     vec2 qw = (uWallM.z > 0.5 ? q.yx : q) * uWallM.x, qr = q * uWallM.y;
     vec3 dw = texture2D(uWallT, qw).rgb, dr = texture2D(uRoofT, qr).rgb, nw = texture2D(uWallN, qw).rgb, nr = texture2D(uRoofN, qr).rgb;
     /// (what stands upright in the trim is a chimney or a rail, not roof)
@@ -119,7 +122,7 @@ void main(){
     /// to its mean once it is finer than a pixel.
     vec3 m = vMet, nl = normalize(vNl);
     float wall = (1.0 - step(0.5, vRib)) * (1.0 - smoothstep(0.35, 0.6, abs(nl.y)));
-    float rnd = uFac2.z;
+    float rnd = step(0.5, uFac2.z);
     float rad = length(m.xz);
     float u = abs(nl.x) > abs(nl.z) ? m.z : m.x;
     if (rnd > 0.5) u = atan(dot(m.xz, vec2(-vToCam.y, vToCam.x)), dot(m.xz, vToCam) + 1e-5) * rad;
@@ -128,10 +131,10 @@ void main(){
     float kd = uFac.x, g = 1.0;
     if (kd < 0.5) {
       float bu = u / 0.22, kb = 1.0 - smoothstep(0.30, 0.85, wu / 0.22);
-      g = (1.0 - 0.32 * smoothstep(0.84, 1.0, abs(fract(bu) - 0.5) * 2.0) * kb) * (1.0 + 0.12 * (h3(vec3(floor(bu), vSeed, 2.0)) - 0.5) * kb);
+      g = (1.0 - 0.32 * smoothstep(0.84, 1.0, abs(fract(bu) - 0.5) * 2.0) * kb) * (1.0 + 0.12 * (h3(vec3(floor(bu), seedQ, 2.0)) - 0.5) * kb);
     } else if (kd < 1.5) {
       float bv = v / 0.27, kl = 1.0 - smoothstep(0.30, 0.85, wv / 0.27);
-      g = mix(0.86, 0.60 + 0.48 * sin(fract(bv) * 3.1416), kl) * (1.0 + 0.10 * (h3(vec3(floor(bv), vSeed, 4.0)) - 0.5) * kl);
+      g = mix(0.86, 0.60 + 0.48 * sin(fract(bv) * 3.1416), kl) * (1.0 + 0.10 * (h3(vec3(floor(bv), seedQ, 4.0)) - 0.5) * kl);
     } else if (kd < 2.5) {
       g = 0.92 + 0.16 * vn3(m * 0.8 + vSeed);
     } else if (kd < 4.5) {
@@ -139,7 +142,7 @@ void main(){
       float row = floor(v / bs.y), bu = u / bs.x + row * 0.5;
       float kS = 1.0 - smoothstep(0.30, 0.85, max(wv / bs.y, wu / bs.x));
       float jn = max(smoothstep(0.84, 1.0, abs(fract(v / bs.y) - 0.5) * 2.0), smoothstep(0.90, 1.0, abs(fract(bu) - 0.5) * 2.0));
-      g = (1.0 + (kd < 3.5 ? -0.32 : 0.22) * jn * kS) * (1.0 + 0.18 * (h3(vec3(floor(bu), row, vSeed)) - 0.5) * kS);
+      g = (1.0 + (kd < 3.5 ? -0.32 : 0.22) * jn * kS) * (1.0 + 0.18 * (h3(vec3(floor(bu), row, seedQ)) - 0.5) * kS);
     } else {
       float kc = 1.0 - smoothstep(0.30, 0.85, wu / 0.076);
       g = 1.0 + 0.14 * cos(u / 0.076 * 6.2832) * kc;
@@ -165,7 +168,7 @@ void main(){
     float cu = u / uFac.z, cv = (v - 0.9) / 2.9;
     vec2 wc = vec2(floor(cu + 0.5), floor(cv));
     vec2 wf = vec2(fract(cu + 0.5) - 0.5, fract(cv));
-    float has = step(h3(vec3(wc, vSeed + floor(nl.x * 2.0 + nl.z * 3.0 + 7.0))), uFac.y) * step(0.0, cv) * (1.0 - onDoor * step(v, uFac2.y + 0.6));
+    float has = step(h3(vec3(wc, seedQ + floor(nl.x * 2.0 + nl.z * 3.0 + 7.5))), uFac.y) * step(0.0, cv) * (1.0 - onDoor * step(v, uFac2.y + 0.6));
     float hw = 0.46 / uFac.z, ex = wu / uFac.z, ey = wv / 2.9;
     float inner = (1.0 - smoothstep(hw - ex, hw + ex, abs(wf.x))) * smoothstep(0.10 - ey, 0.10 + ey, wf.y) * (1.0 - smoothstep(0.52 - ey, 0.52 + ey, wf.y));
     float outer = (1.0 - smoothstep(hw + 0.07 / uFac.z - ex, hw + 0.07 / uFac.z + ex, abs(wf.x))) * smoothstep(0.075 - ey, 0.075 + ey, wf.y) * (1.0 - smoothstep(0.545 - ey, 0.545 + ey, wf.y));
@@ -173,8 +176,8 @@ void main(){
     /// the sky in the panes, more of it in the upper ones and at a glance; the
     /// shade of the reveal along the top and one side; glazing bars; someone in
     float glance = pow(1.0 - abs(dot(normalize(vNrm), normalize(toC))), 3.0), paneY = (wf.y - 0.10) / 0.42;
-    vec3 glass = vec3(0.006, 0.007, 0.008) + vHaze * (0.05 + 0.10 * paneY * h3(vec3(wc, vSeed + 5.0)) + 0.55 * glance);
-    glass += vec3(1.0, 0.56, 0.22) * 0.55 * uFacLit * uNight * step(h3(vec3(wc, vSeed + 9.0)), 0.62) * (0.75 + 0.25 * paneY);
+    vec3 glass = vec3(0.006, 0.007, 0.008) + vHaze * (0.05 + 0.10 * paneY * h3(vec3(wc, seedQ + 5.0)) + 0.55 * glance);
+    glass += vec3(1.0, 0.56, 0.22) * 0.55 * uFacLit * uNight * step(h3(vec3(wc, seedQ + 9.0)), 0.62) * (0.75 + 0.25 * paneY);
     glass *= 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.05 + ey, 0.52 - wf.y));
     float bars = max(1.0 - smoothstep(0.018 / uFac.z, 0.018 / uFac.z + ex, abs(wf.x)), 1.0 - smoothstep(0.008, 0.008 + ey, abs(wf.y - 0.33)));
     vec3 frameC = length(litC) * vec3(0.55, 0.54, 0.51);
@@ -239,7 +242,7 @@ void main(){
       /// sand-blasted foot and from fresh breaks. Faded by footprint.
       float bv = (vMet.y + 0.12 * sin(vMet.x * 1.3 + vSeed) + 0.06 * sin(vMet.z * 2.1)) / 0.24;
       float kBd = 1.0 - smoothstep(0.30, 0.85, fwidth(bv));
-      c *= 1.0 + (0.16 * (h3(vec3(floor(bv), vSeed, 5.0)) - 0.5) - 0.22 * smoothstep(0.80, 1.0, abs(fract(bv) - 0.5) * 2.0)) * kBd;
+      c *= 1.0 + (0.16 * (h3(vec3(floor(bv), seedQ, 5.0)) - 0.5) - 0.22 * smoothstep(0.80, 1.0, abs(fract(bv) - 0.5) * 2.0)) * kBd;
       float vm = smoothstep(0.42, 0.66, lf + 0.25 * vn3(vec3(vLocal.xz * 1.5, vLocal.y * 9.0) + vSeed)) * smoothstep(0.08, 0.45, vMet.y);
       c = mix(c, vec3(0.035, 0.022, 0.015) * 1.2 * litK, vm * 0.55);
     } else {
@@ -259,7 +262,7 @@ void main(){
     float ridge = abs(fract(u) - 0.5) * 2.0;
     float deep = vn3(vec3(floor(u) * 1.7, vUp * 4.0, 11.0));
     c *= 1.0 - (0.16 + 0.34 * deep) * smoothstep(0.34, 1.0, ridge) * kB;
-    float plate = h3(vec3(floor(u), floor(vUp * uBarkPlate * 4.0 + vSeed), 1.0));
+    float plate = h3(vec3(floor(u), floor(vUp * uBarkPlate * 4.0 + seedQ), 1.0));
     c *= 1.0 + 0.22 * (plate - 0.5) * min(kB, bandLimit(vUp, uBarkPlate * 4.0));
     float gn = h3(vec3(floor(u * 3.0), floor(vUp * 70.0), 3.0));
     c *= 1.0 + 0.14 * (gn - 0.5) * bandLimit(vUp, 70.0);

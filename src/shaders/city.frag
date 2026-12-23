@@ -22,7 +22,9 @@ vec3 skyRefl(vec3 r, vec3 sd){
 void main(){
   vec3 sd = normalize(uSunDir), N = normalize(vN);
   float isTop = step(0.5, N.y), wallK = 1.0 - isTop;
-  float seed = vInfo.x, type = vInfo.y, base = vInfo.z;
+  /// what is hashed from the seed must be the same all over a face, and an
+  /// interpolated value is not, by a rounding: roofs broke into a weave
+  float seed = floor(vInfo.x * 4096.0 + 0.5) / 4096.0, type = floor(vInfo.y + 0.5), base = vInfo.z;
   /// Sun and shadow. The bake stores, for each column of ground, the height
   /// below which the sun is hidden there (alpha), so a wall is lit from
   /// the top down as the shadow of the tower across the street climbs it.
@@ -30,7 +32,7 @@ void main(){
   vec2 suv = (vW.xz + N.xz * 2.6 - uShadowOrigin) * uShadowScale;
   float hsh = texture2D(uShadowMap, suv).a * 640.0 - 160.0;
   vec2 se = smoothstep(vec2(0.0), vec2(0.02), suv) * (1.0 - smoothstep(vec2(0.98), vec2(1.0), suv));
-  float sunVis = mix(smoothstep(hsh - 1.5, hsh + 1.5, vW.y), smoothstep(hsh - 3.0, hsh - 0.8, vW.y), isTop);
+  float sunVis = mix(smoothstep(hsh - 1.5, hsh + 1.5, vW.y), smoothstep(hsh - 6.0, hsh - 3.0, vW.y), isTop);
   sunVis = mix(1.0, sunVis, se.x * se.y);
   float diff = max(dot(N, sd), 0.0);
   float sh = mix(1.0 - uShadow, 1.0, cloudShade(vW.xz, uTime)) * mix(0.03, 1.0, sunVis);

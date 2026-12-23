@@ -122,7 +122,7 @@ function buildWorld(seed) {
   App._features = [];
   sizeWindow(P, window.innerWidth / window.innerHeight);
   var R = RNG(P.base + '/build' + (P.nonce ? '/' + P.nonce : ''));
-  var H = makeHeightField(P);
+  var H = makeHeightField(P), land = H;
   App.H = H;
   /* how high does this land actually reach in view? snow and rock follow from that */
   var maxH = 0;
@@ -194,7 +194,7 @@ function buildWorld(seed) {
   buildProps(scene, P, R, U, H);
   buildClutter(scene, P, R, U, H);
   buildCritters(scene, P, R, U, H);
-  buildLandmark(scene, P, R, U, H);
+  buildLandmark(scene, P, R, U, H, land);
   if (P.hasCamp && P.oasisX != null) {
     /* a few tents pitched at the water's edge, with a fire going */
     var tb = { pos: [], nor: [], idx: [], rib: [] };
