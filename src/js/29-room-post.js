@@ -24,15 +24,162 @@ function openingPoints(P, e, cw) {
   return pts;
 }
 
+/* A moulding carried round the opening: prof is its section, [out from the
+   opening, z] points in order; smooth: points whose two faces run into one
+   another. The grain (uv.x, metres) runs along it. */
+function mouldGeo(P, prof, smooth) {
+  var rings = prof.map(function (q) { return openingPoints(P, q[0], true); }), n = rings[0].length;
+  var pos = [], nor = [], uv = [], i, j, k, along = 0, across = [0];
+  var mid = rings[0], side = [], face = [];
+  for (j = 0; j < n; j++) {        /* which way is out, for each side of the opening */
+    var A = mid[j], B = mid[(j + 1) % n], dx = B.x - A.x, dy = B.y - A.y, l = Math.hypot(dx, dy) || 1;
+    side.push([-dy / l, dx / l, l]);
+  }
+  for (i = 0; i + 1 < prof.length; i++) {
+    var de = prof[i + 1][0] - prof[i][0], dz = prof[i + 1][1] - prof[i][1], m = Math.hypot(de, dz) || 1;
+    face.push([-dz / m, de / m]); across.push(across[i] + m);
+  }
+  var at = function (i, end) {     /* the section's own normal at an end of a face */
+    var f = face[i], g = face[end ? i + 1 : i - 1];
+    if (!g || !smooth || smooth.indexOf(end ? i + 1 : i) < 0) return f;
+    var x = f[0] + g[0], z = f[1] + g[1], l = Math.hypot(x, z) || 1;
+    return [x / l, z / l];
+  };
+  for (j = 0; j < n; j++) {
+    var s0 = side[j], sp = side[(j + n - 1) % n], sn = side[(j + 1) % n];
+    var bend = function (q) { return s0[0] * q[0] + s0[1] * q[1] > 0.9 ? [(s0[0] + q[0]) / 2, (s0[1] + q[1]) / 2] : s0; };   /* an arch is round */
+    var n0 = bend(sp), n1 = bend(sn), jn = (j + 1) % n;
+    for (i = 0; i < face.length; i++) {
+      var c = [[i, j, n0, 0], [i, jn, n1, 0], [i + 1, jn, n1, 1], [i, j, n0, 0], [i + 1, jn, n1, 1], [i + 1, j, n0, 1]];
+      for (k = 0; k < 6; k++) {
+        var v = c[k], r = rings[v[0]][v[1]], h = at(i, v[3]);
+        pos.push(r.x, r.y, prof[v[0]][1]);
+        nor.push(v[2][0] * h[0], v[2][1] * h[0], h[1]);
+        uv.push(along + (v[1] === jn ? s0[2] : 0), across[v[0]] + 0.37 * j);
+      }
+    }
+    along += s0[2];
+  }
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+/* a straight length of a section, [across, up] points in order, running along x and closed at its ends */
+function lengthGeo(len, sec, off) {
+  var pos = [], nor = [], uv = [], run = 0, n = sec.length;
+  for (var i = 0; i + 1 < n; i++) {
+    var a = sec[i], b = sec[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].forEach(function (c) {
+      var q = c[1] ? b : a;
+      pos.push((c[0] - 0.5) * len, q[0], q[1]); nor.push(0, -dy / l, dx / l); uv.push(c[0] * len + off, run + c[1] * l + off);
+    });
+    run += l;
+  }
+  for (var e = -1; e <= 1; e += 2) for (i = 1; i + 1 < n; i++) [0, i, i + 1].forEach(function (k) {
+    pos.push(e * len / 2, sec[k][0], sec[k][1]); nor.push(e, 0, 0); uv.push(sec[k][1] + off, sec[k][0]);
+  });
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+/* the scans indoors (assets/room) */
+function roomKeys(P) {
+  if (!MANIFEST.room || !P.win) return [];
+  var s = App.qTier > 0 ? '' : '-s', k = [];
+  ['plaster', finishScan(P.win.finish)].forEach(function (n) { k.push('room/' + n + s + '.webp', 'room/' + n + '-n' + s + '.webp'); });
+  if (MANIFEST.plants && MANIFEST.plants.sill && sillThings(P).length) k = k.concat(plantKeys('sill'));
+  return k;
+}
+function finishScan(fin) { return fin.type === 'wood' ? (fin.name === 'walnut' ? 'walnut' : 'oak') : 'paint'; }
+function roomScan(name) {
+  if (!MANIFEST.room || !MANIFEST.room[name]) return null;
+  var s = App.qTier > 0 ? '' : '-s', a = Assets.tex('room/' + name + s + '.webp', { repeat: true }), b = Assets.tex('room/' + name + '-n' + s + '.webp', { repeat: true });
+  return a && b ? { map: a, nor: b, m: MANIFEST.room[name].m } : null;
+}
+
+/* What stands on the sill: nothing, one thing or two, toward the ends of it,
+   where they are company and not in the way. Tiles of plants/sill, in order. */
+var SILL = ['plant', 'plant', 'plant', 'tea', 'cup', 'binoculars', 'cat', 'horse', 'lantern', 'vase', 'vase', 'can', 'candlestick', 'books', 'books', 'shell'];
+function sillThings(P) {
+  if (P._sill) return P._sill;
+  var R = RNG(P.base + '/sill'), out = [], n = R.weighted([[0, 2], [1, 5], [2, 4]]), side = R.f() < 0.5 ? -1 : 1, had = {};
+  for (var i = 0; i < n; i++) {
+    var t = R.int(0, SILL.length - 1), at = R.range(0.60, 0.80), flip = R.f() < 0.5 ? -1 : 1, size = R.range(0.92, 1.08);
+    if (had[SILL[t]]) t = (t + 5) % SILL.length;
+    if (SILL[t] === 'books') flip = 1;          /* their titles would read backwards */
+    had[SILL[t]] = 1;
+    out.push({ tile: t, at: at * side, flip: flip, size: size });
+    side = -side;
+  }
+  P._sill = out;
+  return out;
+}
+function buildSill(g, P, y, z) {
+  var list = sillThings(P), M = list.length ? setMaps('sill') : null;
+  if (!M) return;
+  var room = P.win.sillDepth + P.win.wallDepth * P.win.setback, w = P.win.w / 2;
+  var quad = new THREE.PlaneGeometry(1, 1); quad.translate(0, 0.5, 0);
+  var geo = new THREE.InstancedBufferGeometry(), n = list.length, a = new Float32Array(n * 4), b = new Float32Array(n * 4), c = new Float32Array(n * 4);
+  geo.index = quad.index; geo.setAttribute('position', quad.attributes.position); geo.setAttribute('uv', quad.attributes.uv);
+  list.forEach(function (o, i) {
+    var t = M.sheet.tiles[o.tile % M.sheet.tiles.length], h = t[5] * o.size, wide = h * t[4], half = wide / 2;
+    var x = clamp(o.at * w, -w + half + 0.05, w - half - 0.05), zz = z + clamp(room * 0.48, 0.12, 0.26);
+    a.set([x, y, zz, o.flip], i * 4); b.set([h, t[4], 0.05, 0], i * 4); c.set(t.slice(0, 4), i * 4);
+    App.roomU.uStand.value[i].set(x, zz, Math.min(half, 0.13), 1);
+  });
+  geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(a, 4));
+  geo.setAttribute('iSize', new THREE.InstancedBufferAttribute(b, 4));
+  geo.setAttribute('iRect', new THREE.InstancedBufferAttribute(c, 4));
+  geo.instanceCount = n;
+  var m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    uniforms: Object.assign({ uMap: { value: M.map }, uLit: { value: M.lit }, uLit2: { value: M.lit2 } }, App.roomU),
+    vertexShader: GLSL['still.vert'], fragmentShader: GLSL['still.frag'], transparent: true, side: THREE.DoubleSide,
+    extensions: { derivatives: true }, defines: App.hdr ? { HDR: 1 } : {}
+  }));
+  m.frustumCulled = false; m.renderOrder = 8;
+  g.add(m);
+}
+
 function buildRoom(scene, P, U) {
   var R = RNG(P.base + '/room');
   var g = new THREE.Group();
-  var w = P.win.w, h = P.win.h, cy = P.win.cy;
-  var arch = P.win.arch;
+  var w = P.win.w, h = P.win.h, cy = P.win.cy, W = P.win;
+  var arch = W.arch;
   var springY = cy + h / 2 - w / 2;
-  var wallW = 40, wallH = 26;
+  var wallW = 40, wallH = 26, zSash = -W.wallDepth * W.setback, sillY = cy - h / 2 + 0.006;      /* the sill lies on the masonry */
+  var fin = W.finish, metal = fin.type === 'metal';
 
-  /* --- wall with the opening cut out, extruded to give the reveal --- */
+  /* one light for everything indoors (updateWeather sets it) */
+  App.roomU = {
+    uFill: { value: new THREE.Color(0x202020) }, uSkyL: { value: new THREE.Color(0x808080) }, uLandL: { value: new THREE.Color(0x404040) },
+    uSunDir: U.uSunDir, uSunCol: U.uSunCol,
+    uOpen: { value: new THREE.Vector4(-w / 2, sillY, w / 2, cy + h / 2) },
+    uBars: { value: new THREE.Vector4(W.cols, W.rows, W.bar, W.frame + 0.012) },
+    uPlane: { value: zSash }, uArch: { value: arch ? springY : 0 }, uEyeY: { value: cy },
+    uStand: { value: [new THREE.Vector4(0, 9, 0.01, 0), new THREE.Vector4(0, 9, 0.01, 0), new THREE.Vector4(0, 9, 0.01, 0)] }
+  };
+  var roomMat = function (scan, plain, tint, o) {
+    return new THREE.ShaderMaterial({
+      uniforms: Object.assign({
+        uMap: { value: scan ? scan.map : plain }, uNor: { value: scan ? scan.nor : null }, uPer: { value: scan ? scan.m : 0.5 },
+        uTint: { value: new THREE.Color(tint).convertSRGBToLinear() }, uGloss: { value: o.gloss }, uMetal: { value: o.metal || 0 }, uBump: { value: o.bump }, uVary: { value: o.vary == null ? 1 : o.vary }
+      }, App.roomU),
+      vertexShader: GLSL['room.vert'], fragmentShader: GLSL['room.frag'], side: THREE.DoubleSide,
+      extensions: { derivatives: true },
+      defines: Object.assign(App.hdr ? { HDR: 1 } : {}, scan ? { SCAN: 1 } : {})
+    });
+  };
+  var plaster = roomScan('plaster');
+  var wallMat = roomMat(plaster, plaster ? null : makePlasterTexture(R), W.wallTint, { gloss: 0.05, bump: 0.8, vary: 0.45 });
+  var own = roomScan(finishScan(fin));
+  var frameMat = roomMat(own, own ? null : makeFinishTexture(fin, R), own ? fin.col : '#ffffff',
+    { gloss: metal ? 0.62 : fin.type === 'wood' ? 0.45 : 0.55, metal: metal ? 0.6 : 0, bump: fin.type === 'wood' ? 0.7 : metal ? 0.12 : 0.35 });
+
+  /* --- the wall, and the reveal cut through it --- */
   var shape = new THREE.Shape([
     new THREE.Vector2(-wallW / 2, cy - wallH / 2),
     new THREE.Vector2(wallW / 2, cy - wallH / 2),
@@ -40,96 +187,72 @@ function buildRoom(scene, P, U) {
     new THREE.Vector2(-wallW / 2, cy + wallH / 2)
   ]);
   shape.holes.push(new THREE.Path(openingPoints(P, 0, true)));
-  var wallGeo = new THREE.ExtrudeGeometry(shape, { depth: P.win.wallDepth, bevelEnabled: false, steps: 1, curveSegments: 24 });
-  wallGeo.translate(0, 0, -P.win.wallDepth);
-  var wallTex = makeWallTexture(P, R, wallW, wallH);
-  wallTex.repeat.set(1 / wallW, 1 / wallH);
-  wallTex.offset.set(0.5, 0.5 - cy / wallH);
-  /* one light for everything indoors (updateWeather sets it) */
-  App.roomU = {
-    uFill: { value: new THREE.Color(0x202020) }, uSkyL: { value: new THREE.Color(0x808080) },
-    uSunDir: U.uSunDir, uSunCol: U.uSunCol,
-    uOpen: { value: new THREE.Vector4(-w / 2, cy - h / 2, w / 2, cy + h / 2) }
-  };
-  var roomMat = function (map, tint, gloss) {
-    return new THREE.ShaderMaterial({
-      uniforms: Object.assign({ uMap: { value: map }, uTint: { value: new THREE.Color(tint).convertSRGBToLinear() }, uGloss: { value: gloss } }, App.roomU),
-      vertexShader: GLSL['room.vert'], fragmentShader: GLSL['room.frag'], side: THREE.DoubleSide,
-      defines: App.hdr ? { HDR: 1 } : {}
-    });
-  };
-  var wallMat = roomMat(wallTex, P.win.wallTint, 0.1);
-  var wall = new THREE.Mesh(wallGeo, wallMat);
-  g.add(wall);
+  g.add(new THREE.Mesh(new THREE.ShapeGeometry(shape), wallMat));
+  g.add(new THREE.Mesh(mouldGeo(P, [[0, -W.wallDepth], [0, 0]]), wallMat));
 
-  /* --- interior casing --- */
-  var casingShape = new THREE.Shape(openingPoints(P, P.win.casing, false));
-  casingShape.holes.push(new THREE.Path(openingPoints(P, 0.004, true)));
-  var casingGeo = new THREE.ExtrudeGeometry(casingShape, { depth: P.win.casingDepth, bevelEnabled: false, steps: 1, curveSegments: 24 });
-  var finTex = makeFinishTexture(P.win.finish, R);
-  var frameMat = roomMat(finTex, '#ffffff', P.win.finish.type === 'metal' ? 0.9 : 0.5);
-  var casing = new THREE.Mesh(casingGeo, frameMat);
-  g.add(casing);
+  /* --- the architrave round it: a bead, a hollow, a flat, a back band. Steel gets a plain one --- */
+  var c = W.casing, d = W.casingDepth, prof = metal
+    ? [[0.004, -0.004], [0.004, d * 0.8], [0.008, d], [c - 0.004, d], [c, d * 0.8], [c, 0]]
+    : [[0.004, -0.004], [0.004, d * 0.42], [0.007, d * 0.60], [0.014, d * 0.68], [0.021, d * 0.60], [0.024, d * 0.46],
+       [c * 0.36, d * 0.50], [c * 0.44, d * 0.58], [c * 0.52, d * 0.78], [c * 0.58, d * 0.84],
+       [c * 0.84, d * 0.84], [c * 0.86, d * 1.20], [c * 0.90, d * 1.32], [c * 0.96, d * 1.32], [c, d * 1.18], [c, 0]];
+  g.add(new THREE.Mesh(mouldGeo(P, prof, metal ? [] : [2, 3, 4, 7, 8, 12, 13]), frameMat));
 
   /* --- sash frame, set back into the reveal --- */
-  var zSash = -P.win.wallDepth * P.win.setback;
-  var sashShape = new THREE.Shape(openingPoints(P, -0.012, false));
-  sashShape.holes.push(new THREE.Path(openingPoints(P, -0.012 - P.win.frame, true)));
-  var sash = new THREE.Group();
+  var sash = new THREE.Group(), f = W.frame, e0 = -0.012, sd = 0.055;
   /* hinged on one jamb, so opening it reads at a glance */
   sash.position.set(-w / 2, 0, zSash);
-  var sashGeo = new THREE.ExtrudeGeometry(sashShape, { depth: 0.055, bevelEnabled: false, steps: 1, curveSegments: 24 });
+  var sashGeo = mouldGeo(P, metal
+    ? [[e0, 0], [e0, sd], [e0 - f * 0.80, sd], [e0 - f * 0.86, sd - 0.004], [e0 - f * 0.86, sd * 0.4], [e0 - f, sd * 0.4], [e0 - f, 0]]
+    : [[e0, 0], [e0, sd - 0.003], [e0 - 0.003, sd], [e0 - f * 0.62, sd], [e0 - f * 0.64, sd - 0.004], [e0 - f * 0.76, sd - 0.007], [e0 - f * 0.90, sd - 0.016], [e0 - f, sd - 0.031], [e0 - f, 0]],
+    metal ? [] : [5, 6]);
   sashGeo.translate(w / 2, 0, 0);
   sash.add(new THREE.Mesh(sashGeo, frameMat));
   g.add(sash);
   App.sash = sash;
 
-  /* --- glazing bars --- */
-  var cols = P.win.cols, rows = P.win.rows, bar = P.win.bar, bd = 0.042;
-  var innerX0 = -w / 2 + P.win.frame, innerX1 = w / 2 - P.win.frame;
-  var innerY0 = cy - h / 2 + P.win.frame;
-  var innerY1 = arch ? springY : cy + h / 2 - P.win.frame;
-  var barMat = frameMat;
-  var i, cnvY;
-  for (i = 1; i < cols; i++) {
-    var bx = innerX0 + (innerX1 - innerX0) * (i / cols);
-    var bh = innerY1 - innerY0;
-    var vb = new THREE.Mesh(new THREE.BoxGeometry(bar, bh, bd), barMat);
-    vb.position.set(bx + w / 2, (innerY0 + innerY1) / 2, 0.027);
-    sash.add(vb);
-  }
-  for (i = 1; i < rows; i++) {
-    cnvY = innerY0 + (innerY1 - innerY0) * (i / rows);
-    var thick = (P.win.meetingRow && i === P.win.meetingRow) ? bar * 3.1 : bar;
-    var hb = new THREE.Mesh(new THREE.BoxGeometry(innerX1 - innerX0, thick, bd * (thick > bar ? 1.25 : 1)), barMat);
-    hb.position.set(w / 2, cnvY, 0.027);
-    sash.add(hb);
-  }
-  if (arch && !P.win.clear) {
+  /* --- glazing bars: the same moulding both sides of a narrow flat --- */
+  var cols = W.cols, rows = W.rows, bar = W.bar;
+  var innerX0 = -w / 2 + f, innerX1 = w / 2 - f;
+  var innerY0 = sillY + f;
+  var innerY1 = arch ? springY : cy + h / 2 - f;
+  var barGeo = function (len, bw, i) {
+    var q = bw / 2, D = 0.045;
+    return lengthGeo(len, metal
+      ? [[q, 0], [q, D * 0.45], [q * 0.35, D * 0.5], [q * 0.35, D], [-q * 0.35, D], [-q * 0.35, D * 0.5], [-q, D * 0.45], [-q, 0]]
+      : [[q, 0], [q, D * 0.42], [q * 0.80, D * 0.72], [q * 0.50, D * 0.90], [q * 0.32, D * 0.92], [q * 0.28, D], [-q * 0.28, D], [-q * 0.32, D * 0.92], [-q * 0.50, D * 0.90], [-q * 0.80, D * 0.72], [-q, D * 0.42], [-q, 0]], i * 0.31);
+  };
+  var addBar = function (len, bw, x, y, turn, i) {
+    var b = new THREE.Mesh(barGeo(len, bw, i), frameMat);
+    b.position.set(x + w / 2, y, 0.004); b.rotation.z = turn;
+    sash.add(b);
+  };
+  var i;
+  for (i = 1; i < cols; i++) addBar(innerY1 - innerY0, bar, innerX0 + (innerX1 - innerX0) * (i / cols), (innerY0 + innerY1) / 2, Math.PI / 2, i);
+  for (i = 1; i < rows; i++) addBar(innerX1 - innerX0, W.meetingRow && i === W.meetingRow ? bar * 1.9 : bar, 0, innerY0 + (innerY1 - innerY0) * (i / rows), 0, i + 9);
+  if (arch && !W.clear) {
     /* transom at the spring line + radial bars in the fan light */
-    var tr = new THREE.Mesh(new THREE.BoxGeometry(innerX1 - innerX0, bar * 1.6, bd), barMat);
-    tr.position.set(w / 2, springY, 0.027);
-    sash.add(tr);
-    var rr = w / 2 - P.win.frame;
-    var fan = cols > 1 ? 3 : 2;
+    addBar(innerX1 - innerX0, bar * 1.6, 0, springY, 0, 21);
+    var rr = w / 2 - f, fan = cols > 1 ? 3 : 2;
     for (i = 1; i <= fan; i++) {
       var ang = Math.PI * (i / (fan + 1));
-      var rb = new THREE.Mesh(new THREE.BoxGeometry(bar, rr, bd), barMat);
-      rb.position.set(w / 2 + Math.cos(ang) * rr / 2, springY + Math.sin(ang) * rr / 2, 0.027);
-      rb.rotation.z = ang - Math.PI / 2;
-      sash.add(rb);
+      addBar(rr, bar, Math.cos(ang) * rr / 2, springY + Math.sin(ang) * rr / 2, ang, 30 + i);
     }
   }
 
-  /* --- sill + apron --- */
-  var sillW = w + P.win.casing * 2 + 0.14;
-  var sillGeo = new THREE.BoxGeometry(sillW, 0.055, P.win.wallDepth + P.win.sillDepth);
-  var sill = new THREE.Mesh(sillGeo, frameMat);
-  sill.position.set(0, cy - h / 2 - 0.027, -P.win.wallDepth / 2 + P.win.sillDepth / 2);
+  /* --- sill, with a rounded nose, and the apron under it --- */
+  var sillW = w + c * 2 + 0.14, zb = -W.wallDepth, zf = W.sillDepth, r = 0.0275;
+  var nose = [[0, zb], [0, zf - r]];
+  for (i = 1; i <= 6; i++) nose.push([-r + Math.cos(i / 6 * Math.PI) * r, zf - r + Math.sin(i / 6 * Math.PI) * r]);
+  nose.push([-2 * r, 0]);
+  /* sections run the other way round here so that the faces look out */
+  var sill = new THREE.Mesh(lengthGeo(sillW, nose.reverse(), 0.17), frameMat);
+  sill.position.set(0, sillY, 0);
   g.add(sill);
-  var apron = new THREE.Mesh(new THREE.BoxGeometry(sillW * 0.86, 0.10, 0.028), frameMat);
-  apron.position.set(0, cy - h / 2 - 0.115, 0.014);
+  var apron = new THREE.Mesh(lengthGeo(sillW * 0.90, [[-0.15, 0], [-0.15, 0.012], [-0.135, 0.020], [-0.06, 0.020], [-0.045, 0.030], [-0.02, 0.040], [0, 0.040]].reverse(), 0.71), frameMat);
+  apron.position.set(0, sillY - 2 * r, 0);
   g.add(apron);
+  buildSill(g, P, sillY, zSash);
 
   /* --- glass --- */
   var glassGeo = new THREE.PlaneGeometry(w * 1.02, h * 1.02);

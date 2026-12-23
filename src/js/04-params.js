@@ -685,7 +685,7 @@ function buildParams(seedStr, nonce) {
     wallDepth: R.range(0.26, 0.62),
     sillDepth: R.range(0.10, 0.22),
     setback: R.range(0.45, 0.75),
-    wallTint: R.pick(['#5c5751', '#57544e', '#4e4a45', '#615a50', '#514f4d', '#665e54']),
+    wallTint: R.pick(['#d6cfc2', '#cdc6b8', '#c6c1b8', '#b7b6a4', '#a7adaf', '#d2c1ab']),
     /* filled in by sizeWindow() once the viewport is known */
     w: 2, h: 2, cols: 1, rows: 1, arch: false, meetingRow: 0
   };

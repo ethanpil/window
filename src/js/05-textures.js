@@ -703,43 +703,14 @@ function makeFinishTexture(fin, R) {
       g.stroke();
     }
   }
-  var t = tex(c, true);
-  t.repeat.set(2, 2);
-  return t;
+  return tex(c, true);
 }
 
-function makeWallTexture(P, R, wallW, wallH) {
-  var S = 512, c = cnv(S, S), g = c.getContext('2d');
-  g.fillStyle = '#ffffff'; g.fillRect(0, 0, S, S);
-  /* plaster grain */
-  var f = tileFBM(128, R.int(1, 99999), 4, 8);
-  var im = g.getImageData(0, 0, S, S);
-  for (var y = 0; y < S; y++) {
-    for (var x = 0; x < S; x++) {
-      var n = f[((y >> 2) % 128) * 128 + ((x >> 2) % 128)];
-      var v = 210 + n * 46;
-      var i = (y * S + x) * 4;
-      im.data[i] = v; im.data[i + 1] = v; im.data[i + 2] = v; im.data[i + 3] = 255;
-    }
-  }
+function makePlasterTexture(R) {
+  var S = 256, c = cnv(S, S), g = c.getContext('2d'), f = tileFBM(S, R.int(1, 99999), 4, 8), im = g.getImageData(0, 0, S, S);
+  for (var i = 0; i < S * S; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 232 + f[i] * 40; im.data[i * 4 + 3] = 255; }
   g.putImageData(im, 0, 0);
-  /* soft spill of daylight around the opening + darkening toward the room edges */
-  var px = function (wx) { return (wx / wallW + 0.5) * S; };
-  var py = function (wy) { return (0.5 - (wy - P.win.cy) / wallH) * S; };
-  var gx0 = px(-P.win.w / 2), gx1 = px(P.win.w / 2);
-  var gy0 = py(P.win.cy + P.win.h / 2), gy1 = py(P.win.cy - P.win.h / 2);
-  var cx = (gx0 + gx1) / 2, cy = (gy0 + gy1) / 2;
-  var rad = Math.max(gx1 - gx0, gy1 - gy0);
-  var glow = g.createRadialGradient(cx, cy, rad * 0.45, cx, cy, rad * 2.4);
-  glow.addColorStop(0, 'rgba(255,255,255,0.55)');
-  glow.addColorStop(0.35, 'rgba(255,255,255,0.16)');
-  glow.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = glow; g.fillRect(0, 0, S, S);
-  var dark = g.createRadialGradient(cx, cy, rad * 0.9, cx, cy, rad * 3.1);
-  dark.addColorStop(0, 'rgba(0,0,0,0)');
-  dark.addColorStop(1, 'rgba(0,0,0,0.72)');
-  g.fillStyle = dark; g.fillRect(0, 0, S, S);
-  return tex(c, false);
+  return tex(c, true);
 }
 
 function makeGlassTexture(R) {

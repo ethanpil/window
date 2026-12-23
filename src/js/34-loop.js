@@ -69,7 +69,7 @@ function loop() {
   var wantOpen = App.sashOpen ? 1 : 0;
   App.sashAngle = App.sashAngle == null ? 0 : App.sashAngle;
   App.sashAngle += (wantOpen - App.sashAngle) * Math.min(1, dt * 1.7);
-  if (App.sash) App.sash.rotation.y = -App.sashAngle * Math.min(0.62, Math.asin(Math.min(0.9, (App.camDist - 0.55) / Math.max(P.win.w, 0.5))));
+  if (App.sash) App.sash.rotation.y = App.sashAngle * 0.5;      /* outward: there are things on the sill */
   if (App.frostMat) App.frostMat.opacity += (App.frostTarget - App.frostMat.opacity) * Math.min(1, dt * 0.05);
   if (App.glassMat) App.glassMat.opacity *= (1 - App.sashAngle * 0.75);
 

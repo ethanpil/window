@@ -28,6 +28,17 @@ heliophila, empodium and stinkkruid flowers. The palms are grown by
 `tools/bake/palm.py`. `tools/bake/plants.py` lights each plant from six sides in
 turn, and the page mixes the six for whatever sun it has.
 
+## The room — `room/` and `plants/sill`
+
+Oak, walnut, plaster and paint: oak_veneer_01, walnut_veneer, white_plaster_02
+and white_stucco from [Poly Haven](https://polyhaven.com/textures) (CC0), through
+`tools/bake/ground.py`. The things on the sill are pictures path traced here
+(`tools/bake/plants.py`) from Poly Haven models (CC0): potted_plant_01, _02 and
+_04, tea_set_01, vintage_binocular, concrete_cat_statue, horse_statue_01,
+Lantern_01, antique_ceramic_vase_01, brass_vase_02, watering_can_metal_01,
+wooden_candlestick, book_encyclopedia_set_01, decorative_book_set_01 and
+lambis_shell.
+
 ## Water, smoke and animals — `fx/`
 
 Made here, from nothing but arithmetic: `tools/bake/fx.py` works out a wind sea,

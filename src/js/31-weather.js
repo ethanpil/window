@@ -259,9 +259,13 @@ function updateWeather(t) {
      and by what little bounces about indoors; after dark, by a lamp */
   if (App.roomU) {
     var RU = App.roomU, dark = smoothstep(0.10, 0.02, U.uAmbCol.value.r * 0.3 + U.uAmbCol.value.g * 0.6 + U.uAmbCol.value.b * 0.1);
-    RU.uFill.value.copy(U.uAmbCol.value).lerp(U.uFogCol.value, 0.5).multiplyScalar(0.52);
-    RU.uFill.value.r += 0.085 * dark; RU.uFill.value.g += 0.047 * dark; RU.uFill.value.b += 0.020 * dark;
     RU.uSkyL.value.copy(U.uInScat.value).lerp(U.uFogCol.value, 0.4);
+    RU.uLandL.value.copy(U.uGroundCol.value);
+    desat(RU.uLandL.value, 0.55);
+    dark = Math.max(dark, night * 0.85);
+    /* what comes back off the walls: a share of what comes in, warmed by them */
+    RU.uFill.value.setRGB(RU.uSkyL.value.r * 0.66 + RU.uLandL.value.r * 0.4, RU.uSkyL.value.g * 0.62 + RU.uLandL.value.g * 0.4, RU.uSkyL.value.b * 0.54 + RU.uLandL.value.b * 0.4).multiplyScalar(0.31);
+    RU.uFill.value.r += 0.085 * dark; RU.uFill.value.g += 0.047 * dark; RU.uFill.value.b += 0.020 * dark;
   }
   if (App.glassMat) App.glassMat.opacity = (0.05 + 0.07 * lightMul) * (1 - night * 0.8);
 }

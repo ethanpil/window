@@ -139,5 +139,5 @@ function assetsFor(P) {
   /* the animals: herds where the ground suits them, ducks and herons on still water */
   if (P.waterY != null) want.push(fxKey('beasts'), fxKey('beasts-n'));
   else for (var h in HERDS) if (HERDS[h].biomes.indexOf(P.biomeKey) >= 0) { want.push(fxKey('beasts'), fxKey('beasts-n')); break; }
-  return want;
+  return want.concat(roomKeys(P));
 }

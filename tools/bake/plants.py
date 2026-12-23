@@ -76,8 +76,28 @@ T = {
   'flora_f': ('flower_stinkkruid', r'flower_stinkkruid_[abd]_LOD0', 0, {'clump': (4, .18, .10), 'up': 13, 'px': 512, 'spp': 64}),
   'fern_a': ('fern_02', r'fern_02_b$', 0, {'clump': (1, 0, 0), 'up': 14, 'px': 512, 'spp': 64}),
   'fern_b': ('fern_02', r'fern_02_c$', 0, {'clump': (1, 0, 0), 'up': 14, 'px': 512, 'spp': 64}),
+  # things to stand on a window sill
+  'sill_a': ('potted_plant_04', '', 0, {'still': [('.', 0, 0, 0, 20, 1)]}),
+  'sill_b': ('potted_plant_02', '', 0, {'still': [('.', 0, 0, 0, 40, .52)]}),
+  'sill_c': ('potted_plant_01', '', 0, {'still': [('.', 0, 0, 0, 0, .42)]}),
+  'sill_d': ('tea_set_01', '', 0, {'still': [('teapot', -.11, 0, 0, 125, 1), ('cup_small_01', .12, -.03, .012, 30, .9), ('saucer_circular_03', .12, -.03, 0, 0, .9)]}),
+  'sill_e': ('tea_set_01', '', 0, {'still': [('cup_small_02', 0, 0, .012, -40, .95), ('saucer_circular_04', 0, 0, 0, 0, .95)]}),
+  'sill_f': ('vintage_binocular', '', 0, {'still': [('.', 0, 0, 0, 215, 1)]}),
+  'sill_g': ('concrete_cat_statue', '', 0, {'still': [('.', 0, 0, 0, 35, 1)]}),
+  'sill_h': ('horse_statue_01', '', 0, {'still': [('.', 0, 0, 0, 60, 1.1)]}),
+  'sill_i': ('Lantern_01', '', 0, {'still': [('.', 0, 0, 0, 25, 1)]}),
+  'sill_j': ('antique_ceramic_vase_01', '', 0, {'still': [('.', 0, 0, 0, 0, .72)]}),
+  'sill_k': ('brass_vase_02', '', 0, {'still': [('.', 0, 0, 0, 0, .62)]}),
+  'sill_l': ('watering_can_metal_01', '', 0, {'still': [('.', 0, 0, 0, 70, .8)]}),
+  'sill_m': ('wooden_candlestick', '', 0, {'still': [('.', 0, 0, 0, 0, 1)]}),
+  'sill_n': ('book_encyclopedia_set_01', '', 0, {'still': [('book01', 0, 0, 0, 12, 1, 1), ('book13', .01, .0, .043, -4, 1, 1), ('book04', -.01, 0, .083, 25, 1, 1)]}),
+  'sill_o': ('decorative_book_set_01', '', 0, {'still': [('cover02', -.086, 0, 0, 0, 1), ('cover08', -.044, 0, 0, 0, 1), ('cover13', .002, 0, 0, 0, 1), ('cover24$', .044, 0, 0, 0, 1), ('cover36', .086, 0, 0, 0, 1)]}),
+  'sill_p': ('lambis_shell', '', 0, {'still': [('.', 0, 0, 0, 30, 1.25)]}),
 }
+for k in T:
+    if k.startswith('sill'): T[k][3].update(clump=(0, 0, 0), up=18, px=512, spp=128)
 SETS = {
+  'sill':  ([['sill_' + c for c in r] for r in ('abcd', 'efgh', 'ijkl', 'mnop')], 2048, 2048),
   'grass': ([['grass_a', 'grass_b', 'grass_c'], ['grass_d', 'grass_e', 'grass_f']], 2048, 1024),
   'flora': ([['flora_a', 'flora_b', 'flora_c'], ['flora_d', 'flora_e', 'flora_f']], 2048, 1024),
   'fern':  ([['fern_a', 'fern_b']], 1024, 256),
@@ -115,7 +135,17 @@ def render(models, work, names):
                 and (opt.get('all') or o.name in bpy.context.view_layer.objects)]
         assert keep, name
         ob = keep[0]
-        if opt.get('clump'):      # several tufts scattered into one: (how many, how wide, how deep)
+        if opt.get('still'):      # a few pieces set out by hand: (which, x, y, z, turned, size, laid flat)
+            made = []
+            for spec in opt['still']:
+                pat, x, y, z, a, s = spec[:6]; objs = [o for o in keep if re.search(pat, o.name)]; assert objs, pat
+                pts = np.array([list(o.matrix_world @ Vector(c)) for o in objs for c in o.bound_box]); lo_, hi_ = pts.min(0), pts.max(0)
+                M = Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.radians(a), 4, 'Z') @ Matrix.Scale(s, 4)
+                if len(spec) > 6: M = M @ Matrix.Translation((0, 0, (hi_[0] - lo_[0]) / 2)) @ Matrix.Rotation(-math.pi / 2, 4, 'Y') @ Matrix.Translation((0, 0, -(hi_[2] - lo_[2]) / 2))
+                M = M @ Matrix.Translation((-(lo_[0] + hi_[0]) / 2, -(lo_[1] + hi_[1]) / 2, -lo_[2]))
+                for o in objs:
+                    c = o.copy(); c.data = o.data.copy(); sc.collection.objects.link(c); w = o.matrix_world.copy(); c.parent = None; c.modifiers.clear(); c.matrix_world = M @ w; made.append(c)
+        elif opt.get('clump'):      # several tufts scattered into one: (how many, how wide, how deep)
             R = np.random.default_rng(len(name) * 97 + ord(name[-1])); k, rw, rd = opt['clump']; made = []
             keep.sort(key=lambda o: o.name)
             for i in range(k):
@@ -123,7 +153,8 @@ def render(models, work, names):
                 th, q = R.uniform(0, 6.283), math.sqrt(R.random()); z = R.uniform(.8, 1.2) * (1.15 - .4 * q)
                 o.matrix_world = Matrix.Translation((math.cos(th) * q * rw, math.sin(th) * q * rd, 0)) @ Matrix.Rotation(R.uniform(0, 6.283), 4, 'Z') @ Matrix.Diagonal((z, z, z, 1))
                 made.append(o)
-            bpy.ops.object.select_all(action='DESELECT')
+        if opt.get('clump'):
+            bpy.context.view_layer.update(); bpy.ops.object.select_all(action='DESELECT')
             for o in made: o.select_set(True)
             bpy.context.view_layer.objects.active = made[0]; bpy.ops.object.join(); ob = made[0]
             bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -183,6 +214,7 @@ def render(models, work, names):
         get = lambda p: np.stack([c[p + '.' + x] for x in 'RGB'], -1)
         alpha = np.clip(c['Combined.A'] if 'Combined.A' in c else c['Combined_r.A'], 0, 1)
         leaf = c.get('leaf.X', c.get('leaf.V')); diff = get('Diffuse Color'); alb = get('alb')
+        if opt.get('still'): diff = alb           # polished brass has no diffuse colour of its own
         lum = lambda x: x @ np.array([.2126, .7152, .0722], np.float32)
         resp = np.stack([lum(get('Combined_' + g)) for g in GROUPS], -1)
         np.savez(os.path.join(work, name + '.npz'), alpha=alpha, leaf=leaf, diff=diff, alb=alb, resp=resp, size=h, foot=0.5)
@@ -204,6 +236,11 @@ def material(bpy, m, opt):
                 if t in k: im.setdefault('alpha' if t == 'opacity' else t, n.image); break
     name = m.name.lower()
     if 'alpha' not in im or ('twigs' in name and 'fir' not in name) or name in ('othonna_cerarioides', 'wild_rooibos_bush'):
+        if opt.get('still'):
+            p = next((n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'), None); b = nt.nodes.new('ShaderNodeOutputAOV'); b.aov_name = 'alb'
+            i = p and p.inputs['Base Color']
+            if i and i.is_linked: nt.links.new(i.links[0].from_socket, b.inputs['Color'])
+            else: b.inputs['Color'].default_value = i.default_value if i else (.5, .5, .5, 1)
         return False
     if opt.get('dry') and 'dry_diff' in im: im['diff'] = im['dry_diff']
     nt.nodes.clear(); N = nt.nodes.new; L = nt.links.new
