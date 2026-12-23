@@ -14,7 +14,7 @@
   #vig {
     position: fixed; inset: 0; pointer-events: none;
     background:
-      radial-gradient(130% 100% at 50% 44%, rgba(0,0,0,0) 42%, rgba(0,0,0,.34) 78%, rgba(0,0,0,.62) 100%);
+      radial-gradient(140% 120% at 50% 46%, rgba(0,0,0,0) 58%, rgba(0,0,0,.16) 84%, rgba(0,0,0,.34) 100%);
     mix-blend-mode: multiply;
   }
   #curtain {
@@ -22,6 +22,14 @@
     transition: opacity 620ms ease;
   }
   #curtain.gone { opacity: 0; }
+  /* a hairline that fills while a place's pictures arrive, if they take a moment */
+  #loading {
+    --k: 0;
+    position: fixed; left: 50%; top: 50%; width: min(180px, 40vw); height: 1px; transform: translateX(-50%);
+    background: linear-gradient(90deg, rgba(230,214,180,.75) calc(var(--k) * 100%), rgba(230,214,180,.14) 0);
+    opacity: 0; pointer-events: none; transition: opacity 400ms ease;
+  }
+  #loading.on { opacity: 1; }
 
   /* ---- controls: a small brass plate resting at the bottom of the room ---- */
   #hud {

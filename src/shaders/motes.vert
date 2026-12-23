@@ -18,7 +18,7 @@ void main(){
   vec3 p = wp + right * position.x * size + up * position.y * size;
   /// a speck only shows when it catches the light nearly edge-on to the sun
   float glint = pow(max(dot(toCam, normalize(uSunDir)), 0.0), 3.0);
-  vA = iAttr.w * (0.10 + 0.90 * glint) * (0.35 + 0.65 * length(uSunCol));
+  vA = iAttr.w * (0.10 + 0.90 * glint) * (0.10 + 0.35 * length(uSunCol));
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   vA *= 1.0 - fogAmt(-mv.z, uFogDensity);
   vUv = uv;

@@ -18,11 +18,11 @@ void main(){
   float gully = (rn(gq) - 0.5) * 1.6 * kG;
   vec3 n = normalize(vec3(-(vSlope * 2.5 + gully), 0.55, 1.0));
   vec3 sd = normalize(uSunDir);
-  float sunK = clamp(dot(uSunCol, vec3(0.30, 0.59, 0.11)) * 1.4, 0.0, 1.0);
+  float sunK = clamp(dot(uSunCol, vec3(0.30, 0.59, 0.11)) * 0.7, 0.0, 1.0);
   float shade = mix(1.0, 0.80 + 0.45 * max(dot(n, sd), 0.0), sunK);
   /// the land under the air: darker and a little bluer than the horizon,
   /// white above the snow line
-  vec3 land = hor * vec3(0.62, 0.68, 0.78) * uHue;
+  vec3 land = hor * vec3(0.30, 0.38, 0.52) * uHue;
   float snow = smoothstep(uSnowCap, uSnowCap + 0.12, hN + gully * 0.08);
   land = mix(land, hor * vec3(1.10, 1.12, 1.16), snow);
   land *= shade;
@@ -30,6 +30,6 @@ void main(){
   float haze = uDepth * mix(1.0, 0.82, smoothstep(-0.6, 1.0, hN));
   vec3 c = mix(land, hor, haze);
   float f = pow(max(dot(vd, sd), 0.0), 3.0) * uHazeK;
-  c += uSunCol * f * 0.06;
+  c += uSunCol * f * 0.02;
   gl_FragColor = vec4(tone(c), 1.0);
 }

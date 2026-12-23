@@ -87,7 +87,7 @@ function loop() {
   /* change the view on a timer, if asked */
   App.elapsed += dt;
   if (App.autoMin > 0) {
-    if (!switching && App.elapsed > App.autoMin * 60) go(randomSeed());
+    if (!switching && App.elapsed > App.autoMin * 60) go(nextSeed());
     var left = Math.max(0, Math.ceil(App.autoMin * 60 - App.elapsed));
     var txt = 'auto: ' + Math.floor(left / 60) + ':' + (left % 60 < 10 ? '0' : '') + (left % 60);
     if (txt !== App.autoTxt) {
@@ -127,7 +127,7 @@ function setTier(tier, keepAuto) {
   App.quality = 0;
   App.frameAvg = 16;
   updateHUD(App.P);
-  transition(function () { buildWorld(seed); }, 320);
+  transition(null, 320, seed);
 }
 
 function applyQuality() {

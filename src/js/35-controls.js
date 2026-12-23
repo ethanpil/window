@@ -40,21 +40,42 @@ function hideHud() {
 var switching = false;
 /* every world swap goes through here, so two can never overlap and strand the
    curtain or the flag */
-function transition(build, delay) {
+function transition(build, delay, seed) {
   if (switching) return false;
   switching = true;
   var curtain = document.getElementById('curtain');
   curtain.classList.remove('gone');
+  var lift = function () { requestAnimationFrame(function () { curtain.classList.add('gone'); switching = false; prefetch(); }); };
+  var fail = function (e) { switching = false; curtain.classList.add('gone'); throw e; };
+  /* what the next place needs is fetched while the curtain falls */
+  if (seed != null) Assets.ready(assetsFor(buildParams(seed)), 9000);
   setTimeout(function () {
-    try { build(); renderFrame(); }
-    catch (e) { switching = false; curtain.classList.add('gone'); throw e; }
-    requestAnimationFrame(function () { curtain.classList.add('gone'); switching = false; });
+    if (seed != null) { bring(seed, 9000, function () { renderFrame(); lift(); }).catch(fail); return; }
+    try { build(); renderFrame(); } catch (e) { fail(e); }
+    lift();
   }, delay || 440);
   return true;
 }
 function go(seed) {
   if (!parseSeed(seed).valid) return false;
-  return transition(function () { buildWorld(seed); });
+  return transition(null, 0, seed);
+}
+/* The next place is chosen while you are still looking at this one, and its
+   pictures fetched, so a new view opens at once. */
+function nextSeed() {
+  var key = JSON.stringify(App.locks), n = App.next;
+  App.next = null;
+  return n && n.key === key ? n.seed : seedString(randomSeed(), 0, App.locks);
+}
+function prefetch() {
+  clearTimeout(App.nextT);
+  var c = navigator.connection;
+  if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
+  App.nextT = setTimeout(function () {
+    if (switching) return;
+    App.next = { key: JSON.stringify(App.locks), seed: seedString(randomSeed(), 0, App.locks) };
+    assetsFor(buildParams(App.next.seed)).forEach(Assets.load);
+  }, 6000);
 }
 
 function applyView() {
@@ -174,7 +195,7 @@ function bindUI() {
 
   var newView = function (e) {
     /* plain click keeps your choices; shift-click throws them away too */
-    go(seedString(randomSeed(), 0, e && e.shiftKey ? {} : App.locks));
+    go(e && e.shiftKey ? seedString(randomSeed(), 0, {}) : nextSeed());
   };
   document.getElementById('bNew').addEventListener('click', newView);
   document.getElementById('bRefresh').addEventListener('click', newView);
@@ -329,7 +350,7 @@ function bindUI() {
 
   window.addEventListener('keydown', function (e) {
     if (e.target.tagName === 'INPUT' || !document.getElementById('paste').hidden) return;
-    if (e.key === 'r' || e.key === 'R') go(randomSeed());
+    if (e.key === 'r' || e.key === 'R') go(nextSeed());
     if (e.key === 'c' || e.key === 'C') document.getElementById('bCopy').click();
     wake();
   });

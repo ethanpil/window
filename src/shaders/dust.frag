@@ -8,7 +8,7 @@ void main(){
   float soft = smoothstep(0.0, 0.35, vUv.x) * smoothstep(1.0, 0.65, vUv.x)
              * (1.0 - smoothstep(0.15, 1.0, vUv.y)) * smoothstep(0.12, 0.42, vUv.y);
   float a = body * soft * vFade * 0.30 * (1.0 - vFog * 0.6);
-  vec3 col = mix(vAir, uAmbCol * 0.6 + uSunCol * 0.7, 0.45);
+  vec3 col = mix(vAir, uAmbCol * 0.7 + uSunCol * 0.28, 0.45);
   gl_FragColor = vec4(col, a);
   gl_FragColor.rgb = tone(gl_FragColor.rgb);
 }

@@ -17,10 +17,10 @@ void main(){
   vec3 right = normalize(cross(dir, toCam));
   float dr = length(wp - cameraPosition);
   float grow = 1.0 + smoothstep(6.0, 40.0, dr) * 3.2;
-  vec3 p = wp + right * position.x * iAttr.y * grow + dir * position.y * iAttr.x * 2.2;
+  vec3 p = wp + right * position.x * iAttr.y * 0.6 * grow + dir * position.y * iAttr.x * 2.2;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   float d = -mv.z;
-  vA = (1.0 - fogAmt(d, uFogDensity)) * uIntensity * (0.30 + 0.5 * smoothstep(2.0, 16.0, d)) * 0.75
+  vA = (1.0 - fogAmt(d, uFogDensity)) * uIntensity * (0.12 + 0.40 * smoothstep(3.0, 18.0, d)) * 0.7
      / grow * (1.0 - smoothstep(30.0, 46.0, dr));
   gl_Position = projectionMatrix * mv;
 }

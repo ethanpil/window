@@ -81,7 +81,7 @@ void main(){
   vec2 rq = vL.xz * vSize.xz;
   float edge = min(0.5 * vSize.x - abs(rq.x), 0.5 * vSize.z - abs(rq.y));
   vec3 roof = mix(vec3(0.34, 0.34, 0.33), vec3(0.23, 0.24, 0.25), h21(vec2(seed * 31.0, 2.0))) * (0.78 + 0.22 * smoothstep(0.2, 1.6, edge));
-  vec3 alb = mix(wc, roof, isTop) * (1.0 - 0.22 * uWet * (1.0 + isTop));
+  vec3 alb = lin(mix(wc, roof, isTop)) * (1.0 - 0.22 * uWet * (1.0 + isTop));
   /// lit by the sky and the ground's bounce; a street between tall walls
   /// sees less sky
   float canyon = mix(mix(0.62, 1.0, smoothstep(0.0, 30.0, vs)), 1.0, isTop);
@@ -100,7 +100,7 @@ void main(){
   float bh = mix(0.12, 0.03 + 0.20 * h21(vec2(floor(az), 7.0)), kA);
   /// the towers across the way: lit faces and shaded ones, hazed
   float shade = mix(0.75, 0.45 + 0.8 * h21(vec2(floor(az), 3.0)), kA);
-  vec3 across = mix(hemi(vec3(0.0, 0.3, 0.0), uAmbCol) * 0.55 + uSunCol * 0.18, uFogCol * 0.8, 0.40) * shade;
+  vec3 across = mix(hemi(vec3(0.0, 0.3, 0.0), uAmbCol) * 0.55 + uSunCol * 0.10, uFogCol * 0.8, 0.40) * shade;
   vec3 rfl = mix(sky, across, (1.0 - smoothstep(bh - 0.02, bh + 0.02, Rf.y)) * 0.85);
   rfl = mix(rfl, uGroundCol * 0.6 + uFogCol * 0.12, smoothstep(-0.25, -0.55, Rf.y));
   rfl += uSunCol * pow(max(dot(Rf, sd), 0.0), 240.0) * 6.0 * sh;
@@ -112,9 +112,9 @@ void main(){
   float aL = dot(uAmbCol, vec3(0.3, 0.59, 0.11));
   float blind = r2 < 0.55 ? r2 * 1.1 : 0.0;
   float onBlind = step(1.0 - blind, iy) * (1.0 - lb);
-  vec3 room = vGlass * aL * (0.30 + 0.45 * (1.0 - iy)) + vec3(0.04, 0.042, 0.045) * aL;
-  room = mix(room, vec3(0.62, 0.60, 0.56) * aL * 0.55, onBlind);
-  room = mix(vGlass * aL * 0.5 + vec3(0.04) * aL + vec3(0.62, 0.60, 0.56) * aL * 0.15, room, kW);
+  vec3 room = lin(vGlass) * aL * (0.30 + 0.45 * (1.0 - iy)) + vec3(0.010, 0.011, 0.012) * aL;
+  room = mix(room, vec3(0.35, 0.33, 0.29) * aL * 0.8, onBlind);
+  room = mix(lin(vGlass) * aL * 0.5 + vec3(0.010) * aL + vec3(0.35, 0.33, 0.29) * aL * 0.15, room, kW);
   /// At night the rooms light up: offices a floor at a time, mostly
   /// fluorescent white; homes window by window, warm, now and then the
   /// blue of a television. A few change over the hour. Past the band
@@ -122,19 +122,20 @@ void main(){
   float office = step(type, 0.5) + step(1.5, type) * step(type, 2.5);
   float rF = h21(vec2(fl + side * 31.0, seed * 13.0) + uCitySeed);
   float flick = step(0.5, fract(r1 * 91.0 + floor(uTime / 47.0 + r1 * 13.0) * 0.5));
-  float litW = mix(step(0.62, r1) * mix(1.0, flick, 0.35), step(0.55, rF) * step(0.12, r1), office);
+  float litW = mix(step(0.62, r1) * mix(1.0, flick, 0.35), max(step(0.74, rF) * step(0.22, r1), step(0.90, r1)), office);
   litW = mix(litW, step(0.3, r1), lb);
-  vec3 lc = office > 0.5 ? (r3 < 0.68 ? vec3(0.86, 0.93, 1.0) : (r3 < 0.9 ? vec3(0.96, 0.98, 1.0) : vec3(1.0, 0.80, 0.55)))
+  vec3 lc = office > 0.5 ? (r3 < 0.35 ? vec3(0.80, 0.90, 1.0) : (r3 < 0.75 ? vec3(1.0, 0.92, 0.78) : vec3(1.0, 0.72, 0.42)))
                         : (r3 < 0.55 ? vec3(1.0, 0.64, 0.34) : (r3 < 0.86 ? vec3(1.0, 0.78, 0.52) : vec3(0.88, 0.93, 1.0)));
   float tv = (1.0 - office) * step(0.965, r2) * (1.0 - lb);
   lc = mix(lc, vec3(0.45, 0.58, 1.0) * (0.65 + 0.35 * sin(uTime * 7.3 + r1 * 40.0) * sin(uTime * 2.9 + r2 * 17.0)), tv);
-  lc *= (0.6 + 0.6 * r2) * mix(1.0, 0.7, onBlind);
-  float share = mix(0.36, 0.40, office);
-  vec3 lAvg = mix(vec3(1.0, 0.74, 0.48), vec3(0.9, 0.94, 1.0), office) * 0.9;
+  /// a lit room is brightest at its ceiling lights and falls off to the floor
+  lc *= lc * (0.10 + 1.1 * r2 * r2) * mix(1.0, 0.55, onBlind) * mix(1.0, 0.45 + 0.85 * iy, kW);
+  float share = mix(0.36, 0.27, office);
+  vec3 lAvg = mix(vec3(1.0, 0.74, 0.48), vec3(0.9, 0.86, 0.78), office) * 0.42;
   litW = mix(share, litW, kW); lc = mix(lAvg, lc, kW);
-  float dim = 1.0 - smoothstep(0.25, 0.80, dot(uSunCol, vec3(0.30, 0.59, 0.11)));
+  float dim = 1.0 - smoothstep(0.20, 1.10, dot(uSunCol, vec3(0.30, 0.59, 0.11)));
   float glow = max(uNight, dim * 0.30);
-  vec3 inside = mix(room, lc * 1.5, litW * glow);
+  vec3 inside = mix(room, lc * 1.25, litW * glow);
   vec3 glass = inside * (1.0 - Fk) + rfl * Fk;
   /// a curtain wall's spandrels are glass too, with nothing lit behind
   cW = mix(cW, cW * 0.6 + rfl * Fk * 0.8, step(type, 0.5) * wallK);

@@ -107,12 +107,12 @@ void main(){
     float inner = (1.0 - smoothstep(hw - ex, hw + ex, abs(wf.x))) * smoothstep(0.10 - ey, 0.10 + ey, wf.y) * (1.0 - smoothstep(0.52 - ey, 0.52 + ey, wf.y));
     float outer = (1.0 - smoothstep(hw + 0.07 / uFac.z - ex, hw + 0.07 / uFac.z + ex, abs(wf.x))) * smoothstep(0.075 - ey, 0.075 + ey, wf.y) * (1.0 - smoothstep(0.545 - ey, 0.545 + ey, wf.y));
     float kW = 1.0 - smoothstep(0.30, 0.85, max(wu, wv) * 2.5);
-    vec3 glass = mix(vec3(0.05, 0.06, 0.07) + vHaze * 0.25 * pow(1.0 - abs(dot(normalize(vNrm), normalize(toC))), 2.0), vHaze, vFogF);
+    vec3 glass = mix(vec3(0.004, 0.005, 0.006) + vHaze * 0.35 * pow(1.0 - abs(dot(normalize(vNrm), normalize(toC))), 2.0), vHaze, vFogF);
     vec3 frameC = mix(length(litC) * vec3(0.55, 0.54, 0.51), vHaze, vFogF * 0.5);
     c = mix(c, frameC, (outer - inner) * has * wall * kW);
     c = mix(c, glass, inner * has * wall * kW);
     c *= 1.0 - wall * (1.0 - kW) * uFac.y * 0.14;
-    c = mix(c, c * vec3(0.42, 0.38, 0.34), door * kW);
+    c = mix(c, c * vec3(0.16, 0.13, 0.10), door * kW);
     c *= 1.0 - 0.18 * wall * (1.0 - smoothstep(0.0, 0.7, v));
   } else if (uGrain > 2.5) {
     /// foliage (a hedge): clumps of leaves at two scales with dark gaps
@@ -166,7 +166,7 @@ void main(){
       float kBd = 1.0 - smoothstep(0.30, 0.85, fwidth(bv));
       c *= 1.0 + (0.16 * (h3(vec3(floor(bv), vSeed, 5.0)) - 0.5) - 0.22 * smoothstep(0.80, 1.0, abs(fract(bv) - 0.5) * 2.0)) * kBd;
       float vm = smoothstep(0.42, 0.66, lf + 0.25 * vn3(vec3(vLocal.xz * 1.5, vLocal.y * 9.0) + vSeed)) * smoothstep(0.08, 0.45, vMet.y);
-      c = mix(c, vec3(0.11, 0.075, 0.055) * (0.5 + 0.9 * length(litC) / max(length(uBody), 0.05)), vm * 0.55);
+      c = mix(c, vec3(0.035, 0.022, 0.015) * (0.5 + 0.9 * length(litC) / max(length(uBody), 0.05)), vm * 0.55);
     } else {
     float lich = smoothstep(0.54, 0.78, lf);
     c = mix(c, uLichen * (0.4 + 0.6 * length(litC) / max(length(uBody), 0.05)), lich * upFace * 0.70);

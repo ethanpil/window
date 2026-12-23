@@ -26,10 +26,10 @@ void main(){
   vec3 n = normalize(vec3(nxz.x, normal.y, nxz.y));
   float diff = max(dot(n, normalize(uSunDir)), 0.0);
   float sh = mix(1.0 - uShadow, 1.0, cloudShade(xz, uTime)) * mix(0.03, 1.0, bakedSun(p, uLift));
-  vCol = iCol * (hemi(n, uAmbCol * 1.1) + uSunCol * diff * 1.05 * sh);
+  vCol = pow(iCol, vec3(2.2)) * (hemi(n, uAmbCol * 1.1) + uSunCol * diff * 1.05 * sh);
   /// paint and glass catch the sky on their tops
   vCol += uFogCol * 0.10 * smoothstep(0.5, 0.9, n.y);
-  vCol = mix(vCol, vec3(0.025) * (1.0 + uAmbCol), step(1.5, aPart));
+  vCol = mix(vCol, vec3(0.004) * (1.0 + uAmbCol), step(1.5, aPart));
   /// which end this face is: +1 the front, -1 the back, 0 a side
   vEnd = normal.x * dir; vKind = vec2(truck, step(0.1, iLane.z));
   vLoc = position; vPart = aPart; vNl = normal;

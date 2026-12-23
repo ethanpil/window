@@ -56,7 +56,7 @@ uniform float uWet;
 #include "horizon.glsl"
 vec3 horizonAt(vec3 dir, vec3 fogCol, vec3 sunDir){ return horizonMix(dir, uFogAway, fogCol, sunDir); }
 uniform float uHazeK;
-vec3 hazeToward(vec3 fogCol, vec3 viewDir, vec3 sunDir, vec3 sunCol){ float f = pow(max(dot(viewDir, normalize(sunDir)), 0.0), 3.0) * uHazeK; return horizonAt(viewDir, fogCol, sunDir) + sunCol * f * 0.12; }
+vec3 hazeToward(vec3 fogCol, vec3 viewDir, vec3 sunDir, vec3 sunCol){ float f = pow(max(dot(viewDir, normalize(sunDir)), 0.0), 3.0) * uHazeK; return horizonAt(viewDir, fogCol, sunDir) + sunCol * f * 0.045; }
 /// The first few hundred metres of air add the sky's own blue before the
 /// haze turns to the horizon's colour: dark things go blue with distance. The
 /// result is the colour to mix toward with the same amount f.
@@ -92,6 +92,12 @@ float cloudShade(vec2 p, float t){
 /// sun (the caller adds its glint). zen, cl, cd: the sky's zenith and cloud
 /// colours, which the callers already carry. Sky only: no geometry is
 /// mirrored, which was tried once and went badly.
+#ifdef PHOTO
+vec3 skyMirror(vec3 r, vec3 fogCol, vec3 sunDir, vec3 zen, vec3 cl, vec3 cd){
+  float h = max(r.y, 0.0);
+  vec3 s = unpackSky(texture2D(uSkyPhoto, skyUv(normalize(vec3(r.x, h, r.z)))).rgb) * uPhotoK;
+  return mix(mix(horizonAt(r, fogCol, sunDir), s, smoothstep(0.0, 0.05, h)), zen, smoothstep(0.62, 0.80, h)); }
+#else
 vec3 skyMirror(vec3 r, vec3 fogCol, vec3 sunDir, vec3 zen, vec3 cl, vec3 cd){
   float h = max(r.y, 0.0);
   vec3 hor = horizonAt(r, fogCol, sunDir);
@@ -105,3 +111,4 @@ vec3 skyMirror(vec3 r, vec3 fogCol, vec3 sunDir, vec3 zen, vec3 cl, vec3 cd){
   vec3 cc = mix(cl, cd * 0.92, smoothstep(uSkyCover - 0.06, uSkyCover + 0.34, n) * 0.95);
   cc = mix(cc, mix(mix(cl, cd, 0.45), hor, 0.55), far);
   return mix(s, cc, clamp(cov, 0.0, 1.0)); }
+#endif

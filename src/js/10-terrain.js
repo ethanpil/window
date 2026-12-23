@@ -174,6 +174,7 @@ function buildTerrain(scene, P, R, U, H) {
       LAMP_IN: CITY_LAMP_IN.toFixed(2)
     })
   });
+  mat.userData.paint = true;               /* its colours are mixed as paint, and lit once mixed */
   var m = new THREE.Mesh(geo, mat);
   m.frustumCulled = false;
   /* Last of the solids: drawn first, every pixel of ground behind a wall,

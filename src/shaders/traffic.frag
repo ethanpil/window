@@ -12,7 +12,7 @@ void main(){
   float pane = mix(smoothstep(-0.42 - fw, -0.30 + fw, vLoc.y) * (1.0 - smoothstep(0.32 - fw, 0.42 + fw, vLoc.y)),
                    smoothstep(0.0 - fw, 0.08 + fw, vLoc.y) * (1.0 - smoothstep(0.38 - fw, 0.46 + fw, vLoc.y)) * (1.0 - step(0.5, -vEnd)), truck);
   float glass = mix(p1, p0, truck) * wall * pane;
-  c = mix(c, vec3(0.05, 0.06, 0.07) + vHaze * 0.18, glass * 0.92);
+  c = mix(c, vec3(0.004, 0.005, 0.006) + vHaze * 0.22, glass * 0.92);
   float lowK = mix(p0, p0 + p1, truck);
   c *= 1.0 - 0.75 * lowK * wall * (1.0 - smoothstep(mix(-0.30, -0.40, truck), mix(-0.18, -0.30, truck), vLoc.y));
   /// A pair of lamps at each end: warm white headlights in front, red
@@ -25,6 +25,6 @@ void main(){
   float d = length(lq), fd = fwidth(d);
   float spot = 1.0 - smoothstep(0.7 - fd, 1.0 + fd, d);
   spot = mix(spot, 0.12, smoothstep(0.6, 2.5, fd)) * onLamp * vKind.y;
-  c += (vec3(1.0, 0.92, 0.76) * 2.4 * front + vec3(1.0, 0.10, 0.06) * 1.5 * back) * spot * uNight;
+  c += (vec3(1.0, 0.92, 0.76) * 9.0 * front + vec3(1.0, 0.10, 0.06) * 4.0 * back) * spot * uNight;
   gl_FragColor = vec4(tone(mix(c, vHaze, vFog)), 1.0);
 }

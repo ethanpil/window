@@ -18,6 +18,6 @@ void main(){
   float under = mix(0.68, 1.0, smoothstep(-0.9, 0.3, N.y));
   float trans = pow(max(dot(-V, L), 0.0), 2.0) * smoothstep(0.55, 1.05, r) * 0.7;
   vec3 light = hemi(N, vAmb * 1.1) * mix(0.62, 1.0, inner) * under + uSunCol * (wrap * 1.1 * mix(0.5, 1.0, inner) * under + trans) * vSh;
-  gl_FragColor = vec4(mix(t.rgb * light, vHaze, vFog), smoothstep(0.3, 0.7, t.a));
+  gl_FragColor = vec4(mix(lin(t.rgb) * light, vHaze, vFog), smoothstep(0.3, 0.7, t.a));
   gl_FragColor.rgb = tone(gl_FragColor.rgb);
 }

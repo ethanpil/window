@@ -78,10 +78,29 @@ function shareCommon(scene) {
     uSkyOp: S.uCloudOp, uSkyOff: S.uOff1, uSkyOff2: S.uOff2, uCloudShift: U.uCloudShift,
     uNearMap: U.uNearMap, uNearR: U.uNearR
   };
+  if (App.photo) ['uSkyPhoto', 'uHorLut', 'uPhoto', 'uPhotoK', 'uHorK'].forEach(function (k) { common[k] = S[k]; });
+  /* Light is worked out in linear units, and colours are picked in screen
+     units. Every colour a material was given is turned here, once, except the
+     ones that are light already (the sky's and the weather's, set each frame);
+     a material marked paint mixes its colours in screen units and turns the
+     result itself. */
+  var light = [], turned = [], key;
+  for (key in U) if (U[key].value && U[key].value.isColor && key !== 'uSnowCol') light.push(U[key].value);
+  for (key in S) if (S[key].value && S[key].value.isColor) light.push(S[key].value);
+  for (key in App.roomU) if (App.roomU[key].value.isColor) light.push(App.roomU[key].value);
   scene.traverse(function (o) {
     var m = o.material;
     if (!m || !m.isShaderMaterial || !m.uniforms) return;
     for (var k in common) if (!(k in m.uniforms)) m.uniforms[k] = common[k];
+    m.defines = m.defines || {};
+    if (App.hdr) m.defines.HDR = 1;
+    if (App.photo) m.defines.PHOTO = 1;
+    for (k in m.uniforms) {
+      var v = m.uniforms[k] && m.uniforms[k].value;
+      if (!v || !v.isColor || light.indexOf(v) >= 0 || turned.indexOf(v) >= 0) continue;
+      if ((m.userData.paint && v !== U.uSnowCol.value) || k === 'uTint') continue;   /* the room's is turned already: it is rebuilt on a resize */
+      v.convertSRGBToLinear(); turned.push(v);
+    }
   });
 }
 
@@ -89,6 +108,7 @@ function buildWorld(seed) {
   clearWorld();
   var P = buildParams(seed);
   App.P = P;
+  App.hdr = !!Q().post && canHDR();        /* the materials are compiled for one or the other */
   App.locks = P.locks;                     /* keep the dropdowns in step */
   applyView();
 
@@ -163,7 +183,7 @@ function buildWorld(seed) {
      dune or a salt pan throws a bright warm light back up under things */
   var sandy = P.biome.ground === 'sand';
   App.albedo = new THREE.Color(sandy ? P.grass.base : P.grass.soil).lerp(new THREE.Color(sandy ? P.grass.tip : P.grass.soil), 0.4).lerp(new THREE.Color(P.grass.cb || P.grass.base)
-    .lerp(new THREE.Color(P.grass.ct || P.grass.tip), 0.5), clamp((P.coverCount || 0) / 26000, 0, 1) * 0.8);
+    .lerp(new THREE.Color(P.grass.ct || P.grass.tip), 0.5), clamp((P.coverCount || 0) / 26000, 0, 1) * 0.8).convertSRGBToLinear();
 
   buildSky(scene, P, R, U);
   buildTerrain(scene, P, R, U, H);
@@ -212,24 +232,6 @@ function buildWorld(seed) {
   buildPrecip(scene, P, R, U);
   buildRoom(scene, P, U);
 
-  var sun = new THREE.DirectionalLight(0xffffff, 0.85);
-  scene.add(sun); scene.add(sun.target);
-  App.sun = sun;
-  var fill = new THREE.DirectionalLight(0xffffff, 0.55);
-  fill.position.set(0.4, 0.55, 1);
-  scene.add(fill);
-  App.fill = fill;
-  var amb = new THREE.AmbientLight(0xffffff, 0.34);
-  scene.add(amb);
-  App.amb = amb;
-  /* the sky seen through the opening: it lights the sill top and the two
-     reveals from outside, one light leaning to each side */
-  App.skyLights = [-0.55, 0.55].map(function (sx) {
-    var l = new THREE.DirectionalLight(0xffffff, 0.3);
-    l.position.set(sx, 0.6, -1);
-    scene.add(l);
-    return l;
-  });
   shareCommon(scene);
 
   /* This world's clock before the bake: baked under the last world's sun,
@@ -335,13 +337,27 @@ function start() {
     window.addEventListener('keydown', arm);
   }
 
-  buildWorld(readSeedFromUrl() || randomSeed());
-
-  /* first frame, then lift the curtain */
-  renderFrame();
-  requestAnimationFrame(function () {
-    document.getElementById('curtain').classList.add('gone');
+  switching = true;
+  bring(readSeedFromUrl() || randomSeed(), 12000, function () {
+    /* first frame, then lift the curtain */
+    renderFrame();
+    requestAnimationFrame(function () {
+      document.getElementById('curtain').classList.add('gone');
+      switching = false;
+    });
+    loop();
   });
-  loop();
+}
+
+/* Fetch what a place is made of, then build it. The keys come from a trial
+   run of the parameters, which touches nothing. */
+function bring(seed, ms, then) {
+  var bar = document.getElementById('loading');
+  var P = buildParams(seed), slow = setTimeout(function () { bar.classList.add('on'); }, 350);
+  return Assets.ready(assetsFor(P), ms, function (k) { bar.style.setProperty('--k', k); }).then(function () {
+    clearTimeout(slow); bar.classList.remove('on'); bar.style.setProperty('--k', 0);
+    buildWorld(seed);
+    if (then) then();
+  });
 }
 

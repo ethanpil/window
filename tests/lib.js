@@ -97,7 +97,9 @@ function noWinter() {
 
 /* ---- server ---- */
 
-/* Serve one html file (default index.html) on 127.0.0.1. With expose, the
+var MIME = { webp: 'image/webp', jpg: 'image/jpeg', bin: 'application/octet-stream', m4a: 'audio/mp4', json: 'application/json' };
+
+/* Serve one html file (default index.html), and the files in assets/, on 127.0.0.1. With expose, the
    served copy has `var App = {};` rewritten so tests can reach window.__App;
    transform(html) may rewrite the page further. Resolves to { port, url(query), close() }. */
 function serve(opts) {
@@ -112,6 +114,10 @@ function serve(opts) {
   var srv = http.createServer(function (req, res) {
     var p = req.url.split('?')[0];
     if (p === '/' || p === '/index.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(html); }
+    else if (/^\/assets\/[a-z0-9-]+\/[a-z0-9-]+\.[a-z0-9]+$/.test(p) && !opts.noAssets && fs.existsSync(path.join(ROOT, p))) {
+      res.writeHead(200, { 'Content-Type': MIME[p.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'max-age=3600' });
+      fs.createReadStream(path.join(ROOT, p)).pipe(res);
+    }
     else if (p === '/favicon.ico') { res.writeHead(204); res.end(); }
     else { res.writeHead(404); res.end(); }
   });

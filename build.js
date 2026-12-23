@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-/* Builds index.html from src/. No dependencies: the page ships as one file so
-   it opens straight from disk and runs in a sandboxed frame, but it is edited
-   as many.
+/* Builds index.html from src/ and the list of files in assets/. No
+   dependencies: the page ships as one file that opens straight from disk and
+   runs in a sandboxed frame (drawing everything itself there), and reads the
+   photographs, scans and recordings in assets/ when it is served beside them.
 
      node build.js              write index.html
      node build.js --check      exit 1 if index.html is not exactly what src/ builds
@@ -15,15 +16,18 @@
                     on-screen error strip. A line  #include "name.glsl"  pulls
                     in another file; a line starting  ///  is a source-only
                     note and is dropped.
+   assets/<kind>/   pictures, meshes and sound, with one data sheet <kind>.json;
+                    listed with hashes as the MANIFEST table
 
    Anything the browser would only reject at run time — an include that isn't
    in the table, a malformed include, a file included twice into one shader, a
    shader nothing reads, a templated shader read without shader() — fails the
    build instead. */
 'use strict';
-var fs = require('fs'), path = require('path');
+var fs = require('fs'), path = require('path'), crypto = require('crypto');
 
-var ROOT = __dirname, SRC = path.join(ROOT, 'src'), OUT = path.join(ROOT, 'index.html');
+var ROOT = __dirname, SRC = path.join(ROOT, 'src'), OUT = path.join(ROOT, 'index.html'), ASSETS = path.join(ROOT, 'assets');
+var ASSET_NAME = /^[a-z0-9-]+\.(webp|jpg|bin|m4a|json)$/;
 var JS_NAME = /^\d\d-[a-z0-9-]+\.js$/, SHADER_NAME = /^[a-z0-9.-]+\.(glsl|vert|frag)$/;
 var INCLUDE = /^[ \t]*#include[ \t]+"([^"]+)"[ \t]*$/;
 var LOOKS_LIKE_INCLUDE = /^[ \t]*#[ \t]*include\b/;
@@ -81,6 +85,26 @@ var EXPANDER = [
   '})({'
 ].join('\n');
 
+/* What is in assets/: every file with a short hash of its bytes, and the data
+   sheets (assets/<kind>/<kind>.json) the script reads. Text and tools beside
+   them (CREDITS.md) are not listed. */
+function manifest() {
+  var files = {}, sheets = {};
+  if (fs.existsSync(ASSETS)) fs.readdirSync(ASSETS).filter(function (d) { return d[0] !== '.' && fs.statSync(path.join(ASSETS, d)).isDirectory(); }).sort().forEach(function (d) {
+    fs.readdirSync(path.join(ASSETS, d)).filter(function (f) { return f[0] !== '.'; }).sort().forEach(function (f) {
+      if (!ASSET_NAME.test(f)) throw new Error('unexpected file assets/' + d + '/' + f + ' (expected lower-case name.webp, .jpg, .bin, .m4a or ' + d + '.json)');
+      var bytes = fs.readFileSync(path.join(ASSETS, d, f));
+      if (/\.json$/.test(f)) {
+        if (f !== d + '.json') throw new Error('assets/' + d + '/' + f + ': the one data sheet of a folder is ' + d + '.json');
+        sheets[d] = JSON.parse(bytes.toString('utf8'));
+      } else files[d + '/' + f] = crypto.createHash('sha1').update(bytes).digest('hex').slice(0, 8);
+    });
+  });
+  var text = 'var MANIFEST = {\n  files: ' + JSON.stringify(files);
+  Object.keys(sheets).forEach(function (k) { text += ',\n  ' + k + ': ' + JSON.stringify(sheets[k]); });
+  return { file: '(asset manifest, from assets/)', text: '/* the files in assets/, listed by build.js */\n' + text.replace(/</g, '\\u003c') + '\n};\n' };
+}
+
 /* The page, plus where each part of it came from (for --where). */
 function build() {
   var shell = read(path.join(SRC, 'shell.html'));
@@ -117,6 +141,8 @@ function build() {
     var glsl = { file: '(GLSL table, from src/shaders)', text: '/* shaders, inlined from src/shaders by build.js */\n' + EXPANDER + '\n' + table.join(',\n') + '\n});\n' };
     parts.splice(parts.length && /^00-/.test(path.basename(parts[0].file)) ? 1 : 0, 0, glsl);
   }
+
+  parts.splice(parts.length && /^00-/.test(path.basename(parts[0].file)) ? 1 : 0, 0, manifest());
 
   var fill = function (text, marker, body) {
     var at = text.indexOf(marker + '\n');

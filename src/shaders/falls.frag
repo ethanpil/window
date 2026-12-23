@@ -23,7 +23,7 @@ void main(){
   /// spray at the foot: a soft cloud, not a hard end
   float foot = smoothstep(0.80, 1.0, d) * (1.0 - smoothstep(0.30, 0.50, abs(vUv.x - 0.5)) * 0.8);
   a = max(a, foot * 0.45 * (0.6 + 0.4 * s1));
-  vec3 col = mix(vec3(0.86, 0.92, 0.95), uSunCol * 0.6 + uAmbCol * 0.8, 0.35);
+  vec3 col = vec3(0.80, 0.86, 0.90) * (uSunCol * 0.42 + uAmbCol * 1.1);
   gl_FragColor = vec4(mix(col, vHaze, vFog), a * (1.0 - vFog * 0.85));
   gl_FragColor.rgb = tone(gl_FragColor.rgb);
 }

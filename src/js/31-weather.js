@@ -13,6 +13,35 @@ function desat(c, amount) {
   return c;
 }
 
+/* A colour picked in screen units, as light (k: how much of it) */
+function mixLight(out, a, b, t, k) { return mixHex(out, a, b, t).convertSRGBToLinear().multiplyScalar(k); }
+/* The sun's colour by its height, degrees: what is left of white light after
+   that much air (Kasten and Young's air mass), reckoned from the noon sun, so
+   noon is white, a low sun gold and a setting one red. */
+function sunlight(out, el) {
+  el = Math.max(el, 0.5);
+  var m = 1 / (Math.sin(el * Math.PI / 180) + 0.50572 * Math.pow(el + 6.07995, -1.6364)) - 1;
+  return out.setRGB(Math.exp(-0.075 * m), Math.exp(-0.128 * m), Math.exp(-0.235 * m));
+}
+/* a sun behind cloud can't be measured from its picture: the most it can stand at each hour */
+var SUN_TOP = { night: 40, dawn: 12, morning: 45, midday: 80, afternoon: 56, golden: 20, dusk: 7 };
+var MOONLIGHT = [0.50, 0.66, 1.0];
+
+/* On the viewer's own clock the hour moves on, and the photograph with it. */
+function followSky(time) {
+  var P = App.P;
+  if (time === App.photo.time || App.photoWant === time) return;
+  App.photoWant = time;
+  var name = pickSky(P, time);
+  Assets.load(skyKey(name)).then(function () {
+    var ph = App.P === P && App.photoWant === time && usePhoto(P, name, time), S = App.skyU;
+    if (!ph) return;
+    App.photo.lut.dispose();
+    App.photo = ph;
+    S.uSkyPhoto.value = ph.tex; S.uHorLut.value = ph.lut; S.uStars.value = ph.stars ? 1 : 0;
+  });
+}
+
 /* how deep a snowfall settles if it keeps going */
 function snowTarget(W) { return clamp(0.35 + W.snow * 0.55, 0, 0.92); }
 
@@ -59,7 +88,20 @@ function updateWeather(t) {
     sd.set(Math.sin(az) * Math.cos(elev), Math.sin(elev), -Math.cos(az) * Math.cos(elev)).normalize();
     App.skyU.uMoonDir.value.set(Math.sin(az + Math.PI), 0.5, -Math.cos(az + Math.PI)).normalize();
   }
+  /* Under a photographed sky the sun stands where the photograph has it: its
+     glare is in the picture. A grey sky has none, and keeps the hour's. */
+  var ph = App.photo;
+  if (ph) followSky(App.liveClock ? App.liveLabel : P.timeA);
+  if (ph) {
+    night = ph.night ? 1 : 0;
+    var pel = ph.stars ? clamp(ph.e.el, 6, 40) : (ph.night ? 24 : (ph.grey ? Math.max(ph.e.el * 0.4 + A.elev * 0.6, 2) : Math.min(ph.e.el, SUN_TOP[ph.time])));
+    elev = pel * Math.PI / 180;
+    sd.set(Math.sin(az) * Math.cos(elev), Math.sin(elev), -Math.cos(az) * Math.cos(elev)).normalize();
+    App.skyU.uMoonDir.value.copy(sd);
+    if (ph.night) elev = A.elev * Math.PI / 180;
+  }
   App.skyU.uNight.value = night;
+  App.skyU.uMoonVis.value = clamp(W.lightMul * 1.6 - 0.6, 0, 1);
 
   var lightMul = W.lightMul * (1 - 0.14 * mood);
   var sunI = lerp(A.sunI, B.sunI, k) * lightMul;
@@ -67,16 +109,26 @@ function updateWeather(t) {
      light it is a little stronger */
   var ambI = lerp(A.ambI, B.ambI, k) * W.ambMul * 1.1;
 
-  mixHex(U.uSunCol.value, A.sun, B.sun, k).multiplyScalar(sunI * 0.95);
-  desat(U.uSunCol.value, W.desat * 0.7);
-  mixHex(U.uAmbCol.value, A.amb, B.amb, k).multiplyScalar(ambI);
-  desat(U.uAmbCol.value, W.desat * 0.5);
+  var S = App.skyU, PK = S.uPhotoK.value;
+  if (ph) {
+    /* the light of the picture itself, breathing a little */
+    var lum = ph.eye * ph.k * (1 - 0.10 * mood) * (1 + 0.05 * Math.sin(t / P.driftPeriod * 6.283 + P.driftPhase));
+    PK.set(ph.tint[0], ph.tint[1], ph.tint[2]).multiplyScalar(lum);
+    U.uAmbCol.value.setRGB(ph.e.amb[0] * PK.x, ph.e.amb[1] * PK.y, ph.e.amb[2] * PK.z);
+    if (ph.night) U.uSunCol.value.setRGB(MOONLIGHT[0], MOONLIGHT[1], MOONLIGHT[2]).multiplyScalar(0.085 * ph.eye * lightMul * (ph.stars ? ph.e.sun : 0.5));
+    else sunlight(U.uSunCol.value, elev * 180 / Math.PI).multiplyScalar(2.6 * ph.eye * ph.e.sun * (ph.grey ? ph.k * lightMul : 1 - 0.08 * mood));
+  } else {
+    mixLight(U.uSunCol.value, A.sun, B.sun, k, sunI * 2.5);
+    desat(U.uSunCol.value, W.desat * 0.7);
+    mixLight(U.uAmbCol.value, A.amb, B.amb, k, ambI * 1.45);
+    desat(U.uAmbCol.value, W.desat * 0.5);
+  }
 
   /* haze thickens and thins; dry air on a fine day carries much less of it */
   /* a city's own air shows in dry weather; rain and snow wash it out */
   var cityAir = P.cityHaze && !W.rain && !W.snow;
   U.uFogDensity.value = W.fogD * P.hazeMul * (0.72 + 0.55 * mood) * (cityAir ? P.cityHazeK : 1)
-    * (P.dryClear ? 0.5 : 1);
+    * (P.dryClear ? 0.5 : 1) * (ph ? 0.72 : 1);   /* a photographed horizon carries its own haze */
   /* the glow in the haze toward the sun needs a sun to glow from */
   U.uHazeK.value = clamp(lightMul * 1.15, 0, 1) * (0.3 + 0.7 * W.cover);   /* cover is high for a clear sky */
   /* a rainbow needs rain in the air, a low sun, and the sun behind the window */
@@ -105,7 +157,9 @@ function updateWeather(t) {
   /* where the sun's ray from the ground meets the cloud deck, per deck height */
   U.uCloudShift.value.set(sd.x, sd.z).divideScalar(Math.max(sd.y, 0.08));
 
-  var S = App.skyU;
+  if (ph) PK.multiplyScalar(ph.e.gain);
+  S.uHorK.value.copy(PK);
+  S.uDrift.value.copy(U.uWindDir.value).multiplyScalar(0.05 + 0.07 * P.windBase);
   mixHex(S.uZenith.value, A.zen, B.zen, k);
   desat(S.uZenith.value, W.desat);
   S.uZenith.value.multiplyScalar(lerp(0.72, 1.0, lightMul));
@@ -127,6 +181,12 @@ function updateWeather(t) {
      sky down: a band of sky lies on the ground at the horizon, the "water"
      of a mirage. Still, not a shimmer. */
   App.U.uMirage.value = P.mirageK ? smoothstep(22, 40, elev * 180 / Math.PI) * P.mirageK : 0;
+  if (!ph) { S.uZenith.value.convertSRGBToLinear(); S.uHorizon.value.convertSRGBToLinear(); }
+  else {
+    var HK = S.uHorK.value, g1 = 1 / ph.e.gain, zn = ph.e.zen, hv = ph.e.hor[Math.round(clamp((Math.abs(az) * 57.3 + 45) / 15, 0, 13))];
+    S.uZenith.value.setRGB(zn[0] * HK.x * g1, zn[1] * HK.y * g1, zn[2] * HK.z * g1);
+    S.uHorizon.value.setRGB(hv[0] * HK.x * g1, hv[1] * HK.y * g1, hv[2] * HK.z * g1);
+  }
   /* the far ground fades to the sky it meets: one colour, so there is no seam */
   U.uFogCol.value.copy(S.uHorizon.value);
   /* Away from a low sun the horizon is not the sun's orange: it is a cooler
@@ -143,14 +203,15 @@ function updateWeather(t) {
   U.uInScat.value.copy(S.uHorizon.value).lerp(S.uZenith.value, 0.3);
   /* the ground's bounce: its colour, lit by what reaches it */
   var sunUp = Math.max(Math.sin(elev), 0) * (night > 0.5 ? 0 : 1);
-  var snowK = clamp(U.uSnow.value * 1.4, 0, 1);
+  var snowK = smoothstep(0.30, 0.80, U.uSnow.value);   /* as the ground draws it: a thin fall lies in patches */
   _c1.copy(App.albedo).lerp(U.uSnowCol.value, snowK * 0.8);
   _c2.copy(U.uSunCol.value).multiplyScalar(sunUp * (1 - 0.5 * W.shadow)).add(U.uAmbCol.value);
   U.uGroundCol.value.setRGB(_c1.r * _c2.r, _c1.g * _c2.g, _c1.b * _c2.b).multiplyScalar(0.9);
-  mixHex(S.uCloudL.value, A.cl, B.cl, k).multiplyScalar(lerp(0.62, 1.0, lightMul));
-  mixHex(S.uCloudD.value, A.cd, B.cd, k).multiplyScalar(lerp(0.55, 1.0, lightMul));
-  S.uSunCol.value.copy(U.uSunCol.value).multiplyScalar(1.5);
-  S.uSunVis.value = clamp(lightMul * 1.15, 0, 1) * smoothstep(-0.02, 0.06, Math.sin(elev));
+  mixLight(S.uCloudL.value, A.cl, B.cl, k, lerp(0.42, 1.05, lightMul));
+  mixLight(S.uCloudD.value, A.cd, B.cd, k, lerp(0.34, 1.0, lightMul));
+  S.uSunCol.value.copy(U.uSunCol.value).multiplyScalar(0.8);
+  S.uSunVis.value = (ph && (ph.grey || ph.e.sun < 0.85 || ph.e.el < 5 || ph.time === 'dusk') ? 0 : 1) * clamp(lightMul * 1.15, 0, 1) * smoothstep(-0.02, 0.06, Math.sin(elev)) * (night > 0.5 ? 0 : 1);
+  S.uStarK.value = 0.55 * clamp(W.lightMul * 1.8 - 0.7, 0, 1);
   S.uCover.value = clamp(W.cover + (mood - 0.5) * 0.14, 0.0, 0.95);
 
   /* snow gathers on the ground, and eases off if it stops. By the clock, not
@@ -163,9 +224,11 @@ function updateWeather(t) {
 
   /* a strike whitens the sky and throws hard light across everything */
   var fl = App.flash || 0;
+  S.uFlash.value = fl > 0.002 ? clamp(fl, 0, 1) : 0;
   if (fl > 0.002) {
     U.uAmbCol.value.multiplyScalar(1 + fl * 3.4);
     U.uSunCol.value.multiplyScalar(1 + fl * 0.6);
+    S.uHorK.value.multiplyScalar(1 + fl * 1.6);
     U.uFogCol.value.lerp(new THREE.Color(0.86, 0.90, 1.0), fl * 0.55);
     /* all round the horizon, not just toward the sun, and the air's own blue */
     U.uFogAway.value.lerp(new THREE.Color(0.86, 0.90, 1.0), fl * 0.55);
@@ -177,22 +240,14 @@ function updateWeather(t) {
     S.uCloudD.value.lerp(new THREE.Color(0.75, 0.78, 0.86), fl * 0.7);
   }
 
-  /* room lights follow the sun */
-  App.sun.position.copy(sd).multiplyScalar(60);
-  App.sun.target.position.set(0, P.win.cy, 0);
-  App.sun.color.copy(U.uSunCol.value);
-  /* the sun lights the room only through the window, not through the back
-     wall, and only while it is up */
-  App.sun.intensity = 0.9 * smoothstep(0.05, -0.15, sd.z) * smoothstep(0.0, 0.06, sd.y);
-  App.fill.color.copy(U.uAmbCol.value);
-  /* the room is dimmer than the day outside, so the view glows out of it */
-  App.fill.intensity = 0.78;
-  for (var sl = 0; sl < App.skyLights.length; sl++) {
-    App.skyLights[sl].color.copy(U.uInScat.value);
-    App.skyLights[sl].intensity = 0.42;
+  /* the room: lit by the sky through the opening, by the sun where it comes in,
+     and by what little bounces about indoors; after dark, by a lamp */
+  if (App.roomU) {
+    var RU = App.roomU, dark = smoothstep(0.10, 0.02, U.uAmbCol.value.r * 0.3 + U.uAmbCol.value.g * 0.6 + U.uAmbCol.value.b * 0.1);
+    RU.uFill.value.copy(U.uAmbCol.value).lerp(U.uFogCol.value, 0.5).multiplyScalar(0.52);
+    RU.uFill.value.r += 0.085 * dark; RU.uFill.value.g += 0.047 * dark; RU.uFill.value.b += 0.020 * dark;
+    RU.uSkyL.value.copy(U.uInScat.value).lerp(U.uFogCol.value, 0.4);
   }
-  App.amb.color.copy(U.uFogCol.value);
-  App.amb.intensity = 0.40;
-  if (App.glassMat) App.glassMat.opacity = (0.14 + 0.18 * lightMul) * (1 - night * 0.55);
+  if (App.glassMat) App.glassMat.opacity = (0.05 + 0.07 * lightMul) * (1 - night * 0.8);
 }
 

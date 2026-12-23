@@ -438,10 +438,11 @@ void main(){
   float sh = mix(1.0 - uShadow, 1.0, cloudShade(vW.xz, uTime)) * mix(0.03, 1.0, bk.x);
   float diff = max(dot(N2, normalize(uSunDir)), 0.0);
   vec3 light = bk.y * hemi(N2, uAmbCol * 1.15) + uSunCol * diff * 1.25 * sh;
+  c = lin(c);
   vec3 lit = c * light;
   lit += c * vec3(1.0, 0.80, 0.56) * pool * uNight * 1.8;
   /// looking into a low sun across grass, the blades glow with it
-  lit += uSunCol * uTip * pow(max(dot(normalize(vW - uCamPos), normalize(uSunDir)), 0.0), 4.0) * graze * fieldK * 0.35 * sh * (1.0 - uSnow);
+  lit += uSunCol * lin(uTip) * pow(max(dot(normalize(vW - uCamPos), normalize(uSunDir)), 0.0), 4.0) * graze * fieldK * 0.35 * sh * (1.0 - uSnow);
   vec3 Vw = normalize(uCamPos - vW), Rw = reflect(-Vw, vN);
   vec3 skyR = mix(horizonAt(Rw, uFogCol, uSunDir), uZenith, smoothstep(0.0, 0.6, Rw.y));
   float Fw = 0.02 + 0.98 * pow(1.0 - max(dot(vN, Vw), 0.0), 5.0);
@@ -454,7 +455,7 @@ void main(){
     vec3 Rr = reflect(-Vw, vec3(0.0, 1.0, 0.0));
     vec3 skyW = mix(horizonAt(Rr, uFogCol, uSunDir), uZenith, smoothstep(0.0, 0.6, Rr.y));
     float Fr = 0.02 + 0.98 * pow(1.0 - max(Vw.y, 0.0), 5.0);
-    vec3 body = uRiverCol * (0.85 + 0.25 * rivS) * (bk.y * hemi(vec3(0.0, 1.0, 0.0), uAmbCol) + uSunCol * max(uSunDir.y, 0.0) * sh);
+    vec3 body = lin(uRiverCol) * (0.85 + 0.25 * rivS) * (bk.y * hemi(vec3(0.0, 1.0, 0.0), uAmbCol) + uSunCol * max(uSunDir.y, 0.0) * sh);
     vec3 wat = mix(body, skyW, Fr * 0.85) + uSunCol * pow(max(dot(Rr, normalize(uSunDir)), 0.0), 60.0) * sh * 0.5;
     lit = mix(lit, wat, rivM);
   }

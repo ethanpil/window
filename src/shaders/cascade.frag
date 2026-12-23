@@ -46,5 +46,5 @@ void main(){
   vec3 cBench = mix(vec3(0.16, 0.22, 0.25), vec3(0.92, 0.95, 0.96), clamp(riff * 0.75 + froth * 0.8, 0.0, 1.0));
   vec3 c = mix(cBench, cDrop, vDrop);
   float a = body * mix(mix(0.50 + 0.40 * riff, 0.30 + 0.70 * veil, vDrop), 1.0, froth * 0.9);
-  gl_FragColor = vec4(tone(mix(c * vTint * 0.55, vHaze, vFog * 0.7)), a * (1.0 - vFog * 0.6));
+  gl_FragColor = vec4(tone(mix(lin(c) * vTint * 0.62, vHaze, vFog * 0.7)), a * (1.0 - vFog * 0.6));
 }

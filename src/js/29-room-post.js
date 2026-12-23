@@ -45,11 +45,20 @@ function buildRoom(scene, P, U) {
   var wallTex = makeWallTexture(P, R, wallW, wallH);
   wallTex.repeat.set(1 / wallW, 1 / wallH);
   wallTex.offset.set(0.5, 0.5 - cy / wallH);
-  var wallMat = new THREE.MeshLambertMaterial({
-    color: new THREE.Color(P.win.wallTint),
-    map: wallTex,
-    side: THREE.DoubleSide
-  });
+  /* one light for everything indoors (updateWeather sets it) */
+  App.roomU = {
+    uFill: { value: new THREE.Color(0x202020) }, uSkyL: { value: new THREE.Color(0x808080) },
+    uSunDir: U.uSunDir, uSunCol: U.uSunCol,
+    uOpen: { value: new THREE.Vector4(-w / 2, cy - h / 2, w / 2, cy + h / 2) }
+  };
+  var roomMat = function (map, tint, gloss) {
+    return new THREE.ShaderMaterial({
+      uniforms: Object.assign({ uMap: { value: map }, uTint: { value: new THREE.Color(tint).convertSRGBToLinear() }, uGloss: { value: gloss } }, App.roomU),
+      vertexShader: GLSL['room.vert'], fragmentShader: GLSL['room.frag'], side: THREE.DoubleSide,
+      defines: App.hdr ? { HDR: 1 } : {}
+    });
+  };
+  var wallMat = roomMat(wallTex, P.win.wallTint, 0.1);
   var wall = new THREE.Mesh(wallGeo, wallMat);
   g.add(wall);
 
@@ -58,7 +67,7 @@ function buildRoom(scene, P, U) {
   casingShape.holes.push(new THREE.Path(openingPoints(P, 0.004, true)));
   var casingGeo = new THREE.ExtrudeGeometry(casingShape, { depth: P.win.casingDepth, bevelEnabled: false, steps: 1, curveSegments: 24 });
   var finTex = makeFinishTexture(P.win.finish, R);
-  var frameMat = new THREE.MeshLambertMaterial({ map: finTex, side: THREE.DoubleSide });
+  var frameMat = roomMat(finTex, '#ffffff', P.win.finish.type === 'metal' ? 0.9 : 0.5);
   var casing = new THREE.Mesh(casingGeo, frameMat);
   g.add(casing);
 
@@ -124,13 +133,16 @@ function buildRoom(scene, P, U) {
 
   /* --- glass --- */
   var glassGeo = new THREE.PlaneGeometry(w * 1.02, h * 1.02);
-  var glassMat = new THREE.MeshBasicMaterial({
-    map: makeGlassTexture(R),
-    transparent: true,
-    opacity: 0.5,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  });
+  var paneMat = function (map, frost) {
+    var u = { value: 0 }, m = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: map }, uSkyL: App.roomU.uSkyL, uOpacity: u, uFrost: { value: frost } },
+      vertexShader: GLSL['room.vert'], fragmentShader: GLSL['pane.frag'], transparent: true, depthWrite: false,
+      blending: frost ? THREE.NormalBlending : THREE.AdditiveBlending, defines: App.hdr ? { HDR: 1 } : {}
+    });
+    Object.defineProperty(m, 'opacity', { get: function () { return u.value; }, set: function (v) { u.value = v; } });
+    return m;
+  };
+  var glassMat = paneMat(makeGlassTexture(R), 0);
   var glass = new THREE.Mesh(glassGeo, glassMat);
   glass.position.set(w / 2, cy, 0.01);
   glass.renderOrder = 6;
@@ -138,9 +150,7 @@ function buildRoom(scene, P, U) {
   /* frost forms on the glass itself, so the glazing bars sit in front of it
      and it reads as outside the pane rather than a film over the window */
   if (P.weather.snow > 0 || P.baseSnow > 0.3) {
-    var frostMat = new THREE.MeshBasicMaterial({
-      map: tex(makeFrostCanvas(P), false), transparent: true, opacity: 0, depthWrite: false
-    });
+    var frostMat = paneMat(tex(makeFrostCanvas(P), false), 1);
     var frost = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.02, h * 1.02), frostMat);
     frost.position.set(w / 2, cy, 0.014);
     frost.renderOrder = 5;
@@ -159,13 +169,31 @@ function buildRoom(scene, P, U) {
 
 
 /* ---------- post ----------
-   The scene is drawn to a target, its highlights blurred at quarter size and
-   added back, then graded and given grain. One extra full-screen pass. */
+   The scene is drawn as light, in a floating-point target, its glow gathered
+   over a chain of ever smaller copies and added back, and the whole developed
+   to screen colour (comp.frag, film.glsl) with a little grain. */
+/* can this machine draw light at all: WebGL2, and a float target it can render to */
+function canHDR() {
+  if (App._hdr == null) {
+    var r = App.renderer;
+    var gl = r.getContext();
+    App._hdr = !!(r.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget && gl.getExtension('EXT_color_buffer_float'));
+    /* r128 won't pair a three-channel float target with the RGB transfer
+       format that kind of texture insists on, so the pair is put right here */
+    var tex2D = gl.texImage2D;
+    if (App._hdr) gl.texImage2D = function (a, b, internal) {
+      if (internal === gl.R11F_G11F_B10F) arguments[6] = gl.RGB;
+      return tex2D.apply(gl, arguments);
+    };
+  }
+  return App._hdr;
+}
 function setupPost() {
   var r = App.renderer;
   if (!r) return;
   disposePost();
-  if (!Q().post) return;
+  /* the materials were compiled for one or the other when the world was built */
+  if (!App.hdr) return;
   var size = new THREE.Vector2();
   r.getDrawingBufferSize(size);
   var w = Math.max(2, size.x | 0), h = Math.max(2, size.y | 0);
@@ -174,48 +202,46 @@ function setupPost() {
      stops crawling when the view shifts. */
   var ss = Q().ss || 1;
   var sw = Math.min(4096, Math.round(w * ss)), sh = Math.min(4096, Math.round(h * ss));
-  /* An offscreen target has no anti-aliasing unless it is multisampled, and
-     that needs WebGL2. Without it, bloom is not worth every edge in the scene
-     shimmering, so the pass is skipped and the scene draws straight to screen. */
-  if (!r.capabilities.isWebGL2 || !THREE.WebGLMultisampleRenderTarget) return;
-  /* stencilBuffer:true is what makes three give the target a 24-bit depth
-     buffer; without it the depth is 16-bit and the near field z-fights */
-  var full = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: true };
-  var quarter = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false };
-  var qw = Math.max(2, w >> 2), qh = Math.max(2, h >> 2);
+  /* R11F_G11F_B10F: the range of light in the four bytes a pixel an ordinary
+     colour takes. stencilBuffer:true is what makes three give the target a
+     24-bit depth buffer; without it the depth is 16-bit and the near field
+     z-fights */
+  var light = function (opts) {
+    opts.minFilter = opts.magFilter = THREE.LinearFilter;
+    opts.format = THREE.RGBAFormat; opts.type = THREE.HalfFloatType;
+    return opts;
+  };
+  var full = light({ depthBuffer: true, stencilBuffer: true });
   var P = {
-    w: w, h: h, qw: qw, qh: qh,
-    sw: sw, sh: sh,
-    scene: (function () { var t = new THREE.WebGLMultisampleRenderTarget(sw, sh, full); t.samples = 4; return t; })(),
-    bright: new THREE.WebGLRenderTarget(qw, qh, quarter),
-    blurA: new THREE.WebGLRenderTarget(qw, qh, quarter),
-    blurB: new THREE.WebGLRenderTarget(qw, qh, quarter),
+    w: w, h: h, sw: sw, sh: sh,
+    scene: new THREE.WebGLMultisampleRenderTarget(sw, sh, full),
+    mips: [],
     cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
     sceneQ: new THREE.Scene()
   };
-  var VS = GLSL['post.vert'];
-  P.matBright = new THREE.ShaderMaterial({
-    uniforms: { tex: { value: null }, uStep: { value: new THREE.Vector2(1 / (3 * qw), 1 / (3 * qh)) } }, depthTest: false, depthWrite: false,
-    vertexShader: VS,
-    fragmentShader: GLSL['bright.frag']
-  });
-  P.matBlur = new THREE.ShaderMaterial({
-    uniforms: { tex: { value: null }, dir: { value: new THREE.Vector2(1, 0) } }, depthTest: false, depthWrite: false,
-    vertexShader: VS,
-    fragmentShader: GLSL['blur.frag']
-  });
-  P.matComp = new THREE.ShaderMaterial({
-    uniforms: { tex: { value: null }, bloom: { value: null }, uTime: { value: 0 },
-                uRes: { value: new THREE.Vector2(w, h) }, uBloom: { value: 0.22 },
-                uTexel: { value: new THREE.Vector2(1 / sw, 1 / sh) } },
-    depthTest: false, depthWrite: false,
-    vertexShader: VS,
-    fragmentShader: GLSL['comp.frag']
-  });
-  P.matBlit = new THREE.ShaderMaterial({
-    uniforms: { tex: { value: null } }, depthTest: false, depthWrite: false,
-    vertexShader: VS,
-    fragmentShader: GLSL['blit.frag']
+  P.scene.samples = Q().msaa || 4;
+  P.scene.texture.internalFormat = 'R11F_G11F_B10F';
+  for (var i = 0, mw = w >> 1, mh = h >> 1; i < 6 && mw > 7 && mh > 7; i++) {
+    if (i) {
+      var t = new THREE.WebGLRenderTarget(mw, mh, light({ depthBuffer: false, stencilBuffer: false }));
+      t.texture.internalFormat = 'R11F_G11F_B10F';
+      P.mips.push(t);
+    }
+    mw >>= 1; mh >>= 1;
+  }
+  var quad = function (frag, uniforms, more) {
+    return new THREE.ShaderMaterial(Object.assign({
+      uniforms: uniforms, depthTest: false, depthWrite: false,
+      vertexShader: GLSL['post.vert'], fragmentShader: frag
+    }, more || {}));
+  };
+  P.matDown = quad(GLSL['down.frag'], { tex: { value: null }, uStep: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
+  P.matUp = quad(GLSL['up.frag'], { tex: { value: null }, uStep: { value: new THREE.Vector2() }, uGain: { value: 1 } },
+    { transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
+  P.matComp = quad(GLSL['comp.frag'], {
+    tex: { value: null }, bloom: { value: null }, uTime: { value: 0 },
+    uRes: { value: new THREE.Vector2(w, h) }, uBloom: { value: new THREE.Vector2() },
+    uTexel: { value: new THREE.Vector2(1 / sw, 1 / sh) }
   });
   P.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), P.matComp);
   P.quad.frustumCulled = false;
@@ -225,25 +251,39 @@ function setupPost() {
 function disposePost() {
   var P = App.post;
   if (!P) return;
-  P.scene.dispose(); P.bright.dispose(); P.blurA.dispose(); P.blurB.dispose();
-  P.matBright.dispose(); P.matBlur.dispose(); P.matComp.dispose(); P.matBlit.dispose(); P.quad.geometry.dispose();
+  P.scene.dispose();
+  P.mips.forEach(function (t) { t.dispose(); });
+  P.matDown.dispose(); P.matUp.dispose(); P.matComp.dispose(); P.quad.geometry.dispose();
   App.post = null;
 }
 function renderFrame() {
   var r = App.renderer, P = App.post;
   if (!P) { r.setRenderTarget(null); r.render(App.scene, App.camera); return; }
-
+  var pass = function (mat, src, dst) {
+    P.quad.material = mat; mat.uniforms.tex.value = src.texture;
+    r.setRenderTarget(dst); r.render(P.sceneQ, P.cam);
+  };
   r.setRenderTarget(P.scene); r.render(App.scene, App.camera);
-  P.quad.material = P.matBright; P.matBright.uniforms.tex.value = P.scene.texture;
-  r.setRenderTarget(P.bright); r.render(P.sceneQ, P.cam);
-  P.quad.material = P.matBlur;
-  P.matBlur.uniforms.tex.value = P.bright.texture; P.matBlur.uniforms.dir.value.set(1 / P.qw, 0);
-  r.setRenderTarget(P.blurA); r.render(P.sceneQ, P.cam);
-  P.matBlur.uniforms.tex.value = P.blurA.texture; P.matBlur.uniforms.dir.value.set(0, 1 / P.qh);
-  r.setRenderTarget(P.blurB); r.render(P.sceneQ, P.cam);
-  P.quad.material = P.matComp;
-  P.matComp.uniforms.tex.value = P.scene.texture; P.matComp.uniforms.bloom.value = P.blurB.texture;
-  P.matComp.uniforms.uTime.value = App.t || 0;
-  r.setRenderTarget(null); r.render(P.sceneQ, P.cam);
+  var n = P.mips.length, i, src = P.scene;
+  for (i = 0; i < n; i++) {
+    /* the first step goes from the whole frame to a quarter of it: its taps
+       stand twice as far apart */
+    var sw = i ? src.width : P.w >> 1, sh = i ? src.height : P.h >> 1;
+    P.matDown.uniforms.uStep.value.set(1 / sw, 1 / sh);
+    P.matDown.uniforms.uFirst.value = i ? 0 : 1;
+    pass(P.matDown, src, P.mips[i]);
+    src = P.mips[i];
+  }
+  r.autoClear = false;
+  for (i = n - 1; i > 0; i--) {
+    P.matUp.uniforms.uStep.value.set(1 / P.mips[i].width, 1 / P.mips[i].height);
+    P.matUp.uniforms.uGain.value = 1;
+    pass(P.matUp, P.mips[i], P.mips[i - 1]);
+  }
+  r.autoClear = true;
+  var U = P.matComp.uniforms;
+  U.bloom.value = n ? P.mips[0].texture : P.scene.texture;
+  U.uBloom.value.set(n ? 0.06 : 0, n ? 0.06 / n : 0);
+  U.uTime.value = App.t || 0;
+  pass(P.matComp, P.scene, null);
 }
-
