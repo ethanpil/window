@@ -138,7 +138,8 @@ function makeFlowerTexture(sp, R) {
      from a different angle: face on, three-quarter, side, and a bud. The head
      is about a third of the card's width, on a stem as tall as the grass: a
      head two-thirds of it on a short stalk read as a lollipop. */
-  var W = 96, Hh = 360, c = cnv(W * 4, Hh), g = c.getContext('2d');
+  var W = 96, Hh = 360, c = cnv(512, 512), g = c.getContext('2d');
+  g.scale(512 / (W * 4), 512 / Hh);          /* drawn in the card's proportions, kept as a power of two */
   g.clearRect(0, 0, W * 4, Hh);
   var views = [
     { squash: 1.0,  scale: 1.0,  petals: 0,  bud: false },

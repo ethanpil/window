@@ -22,6 +22,8 @@ vec3 carried(vec3 d, vec2 by){
   vec2 p = d.xz / max(d.y, 0.09) - by * smoothstep(0.0, 0.10, d.y);
   return normalize(mix(d, normalize(vec3(p.x, 1.0, p.y)), smoothstep(0.09, 0.11, d.y)));
 }
+/// where the picture has a sun (uPhoto.z), its glare stays under the sun
+float adrift(vec3 d, vec3 sunDir){ return mix(1.0, smoothstep(0.06, 0.24, distance(d, normalize(sunDir))), uPhoto.z); }
 vec3 horizonMix(vec3 dir, vec3 away, vec3 toward, vec3 sunDir){
   float u = skyU(dir.xz + vec2(1e-5, 0.0)); u = abs(u); u = u > 1.0 ? 2.0 - u : u;
   return unpackSky(texture2D(uHorLut, vec2((u * 13.0 + 0.5) / 14.0, 0.5)).rgb) * uHorK;

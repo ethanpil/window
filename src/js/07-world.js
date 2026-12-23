@@ -313,11 +313,11 @@ function start() {
   var found = Prefs.get('qFound', null) || [guessTier(renderer.getContext()), topTier(), 0];
   App.qCap = Date.now() - found[2] < 6048e5 ? clamp(found[1], 0, topTier()) : topTier();
   if (found[3]) saveFound(found[0], App.qCap = found[0]);      /* the page went down trying the next tier up */
-  window.addEventListener('pagehide', function () { if (App.qTrial) saveFound(App.qTier - 1, App.qCap); });
+  window.addEventListener('pagehide', function () { pauseTrial(true); });
   App.qTier = clamp(App.qAuto ? found[0] : Prefs.get('qTier', found[0]), 0, QUALITY.length - 1);
   App.qChanges = 0;
   App.qSettle = App.qGood = App.qBad = App.gaveBack = App.gov = 0;
-  App.qTrial = false;
+  App.qTrial = App.qHeld = false;
   App.qWait = 6;
   App.pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 
@@ -330,6 +330,7 @@ function start() {
     if (App.wired) wake();      /* no bar until its buttons work */
   }, { passive: true });
   document.addEventListener('visibilitychange', function () {
+    pauseTrial(document.hidden);
     if (!document.hidden) App.clock.getDelta();
   });
   switching = true;

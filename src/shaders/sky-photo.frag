@@ -20,9 +20,10 @@ void main(){
   /// as they go. One copy gives way to the other here before there, by the
   /// same slow noise, so clouds form and dissolve and the sky never fades as
   /// a whole. The glare round the sun stays put, and so do the stars.
-  float hold = mix(1.0, smoothstep(0.06, 0.24, ang), smoothstep(0.0, 0.4, uSunVis)) * (1.0 - uStars);
+  float hold = adrift(d, sd) * (1.0 - uStars);
   vec2 p = d.xz / max(d.y, 0.09);
-  float n1 = texture2D(uSkyCloud, p * 0.13 + uSkyOff).r, n2 = texture2D(uSkyCloud, p * 0.17 + uSkyOff.yx + 0.37).r;
+  /// the noise goes along with the clouds, at about their speed
+  float n1 = texture2D(uSkyCloud, p * 0.22 + uSkyOff).r, n2 = texture2D(uSkyCloud, p * 0.27 + uSkyOff + 0.37).r;
   vec2 fray = (vec2(n1, n2) - 0.5) * 0.05;
   float w = clamp((uDeckW - 0.5) * 2.4 + 0.5 + clamp((n1 - 0.5) * 1.6, -0.7, 0.7), 0.0, 1.0);
   w = w * w * (3.0 - 2.0 * w);

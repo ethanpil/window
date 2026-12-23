@@ -301,7 +301,7 @@ function bindUI() {
     var cur = App.qAuto ? 0 : App.qTier + 1;
     var next = (cur + 1) % Q_STEPS.length;
     if (next === 0) {
-      endTrial();
+      endTrial(); App.qHeld = false;
       App.qAuto = true; App.qChanges = 0; App.qSettle = App.qGood = App.qBad = 0; App.qCap = topTier(); App.qWait = 6;
       Prefs.set('qAuto', true);
       Prefs.set('qFound', null);
