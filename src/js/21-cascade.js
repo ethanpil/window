@@ -101,10 +101,11 @@ function buildCascadeFall(scene, P, R, U, H) {
   App.propMeshes.push(mesh);
 
   /* spray at the foot of every pitch, not just the bottom */
+  var foot = segs.reduce(function (n, s, i) { return s.drop && (n < 0 || s.y0 < segs[n].y0) ? i : n; }, -1);
   for (var si = 0; si < segs.length; si++) {
     if (!segs[si].drop) continue;
     var g2 = segs[si];
-    buildSmoke(scene, P, R, U, fx, g2.y0 + 1.0, g2.z0 + 3, notch * (0.55 + si * 0.15) * P.mistPower, true);
+    buildSmoke(scene, P, R, U, fx, g2.y0 + 1.0, g2.z0 + 3, notch * (si === foot ? 0.9 : 0.2) * P.mistPower, true);
   }
 }
 

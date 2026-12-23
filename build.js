@@ -27,7 +27,7 @@
 var fs = require('fs'), path = require('path'), crypto = require('crypto');
 
 var ROOT = __dirname, SRC = path.join(ROOT, 'src'), OUT = path.join(ROOT, 'index.html'), ASSETS = path.join(ROOT, 'assets');
-var ASSET_NAME = /^[a-z0-9-]+\.(webp|jpg|bin|m4a|json)$/;
+var ASSET_NAME = /^[a-z0-9-]+\.(webp|jpg|bin|mp3|json)$/;
 var JS_NAME = /^\d\d-[a-z0-9-]+\.js$/, SHADER_NAME = /^[a-z0-9.-]+\.(glsl|vert|frag)$/;
 var INCLUDE = /^[ \t]*#include[ \t]+"([^"]+)"[ \t]*$/;
 var LOOKS_LIKE_INCLUDE = /^[ \t]*#[ \t]*include\b/;
@@ -92,7 +92,7 @@ function manifest() {
   var files = {}, sheets = {};
   if (fs.existsSync(ASSETS)) fs.readdirSync(ASSETS).filter(function (d) { return d[0] !== '.' && fs.statSync(path.join(ASSETS, d)).isDirectory(); }).sort().forEach(function (d) {
     fs.readdirSync(path.join(ASSETS, d)).filter(function (f) { return f[0] !== '.'; }).sort().forEach(function (f) {
-      if (!ASSET_NAME.test(f)) throw new Error('unexpected file assets/' + d + '/' + f + ' (expected lower-case name.webp, .jpg, .bin, .m4a or ' + d + '.json)');
+      if (!ASSET_NAME.test(f)) throw new Error('unexpected file assets/' + d + '/' + f + ' (expected lower-case name.webp, .jpg, .bin, .mp3 or ' + d + '.json)');
       var bytes = fs.readFileSync(path.join(ASSETS, d, f));
       if (/\.json$/.test(f)) {
         if (f !== d + '.json') throw new Error('assets/' + d + '/' + f + ': the one data sheet of a folder is ' + d + '.json');

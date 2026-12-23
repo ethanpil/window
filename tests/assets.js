@@ -29,6 +29,27 @@ var CASES = {
       return (await page.evaluate(function () { return !!window.__App.photo; })) || 'the photograph was not used';
     }
   },
+  'sound: the recordings of the place play, evenly, and the made-up sound gives way': {
+    serve: {},
+    run: async function (page) {
+      await page.waitForFunction(gone, null, { timeout: LIMIT });
+      await page.click('#bSound', { force: true });
+      await page.waitForFunction(function () { return window.__App.sound.recorded; }, null, { timeout: 20000 });
+      return page.evaluate(async function () {
+        var S = window.__App.sound, an = S.ctx.createAnalyser(), d = new Float32Array(16384), top = 0, sum = 0;
+        an.fftSize = 16384; S.master.connect(an);
+        await new Promise(function (r) { setTimeout(r, 5000); });
+        for (var i = 0; i < 8; i++) {
+          an.getFloatTimeDomainData(d);
+          for (var v of d) { sum += v * v; top = Math.max(top, Math.abs(v)); }
+          await new Promise(function (r) { setTimeout(r, 400); });
+        }
+        var rms = Math.sqrt(sum / d.length / 8);
+        if (S.syn.gain.value > 0.2) return 'the made-up sound is still up';
+        return (rms > 0.002 && top < 1) || 'level ' + rms.toFixed(4) + ', peak ' + top.toFixed(2);
+      });
+    }
+  },
   'slow files: keys and choices while loading are safe, and a pasted seed is kept': {
     serve: { slowAssets: 2500 },
     run: async function (page) {

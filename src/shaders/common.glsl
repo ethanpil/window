@@ -61,7 +61,7 @@ vec3 hazeToward(vec3 fogCol, vec3 viewDir, vec3 sunDir, vec3 sunCol){ float f = 
 /// haze turns to the horizon's colour: dark things go blue with distance. The
 /// result is the colour to mix toward with the same amount f.
 vec3 hazeAt(vec3 fogCol, vec3 viewDir, vec3 sunDir, vec3 sunCol, float f){
-  return mix(uInScat, hazeToward(fogCol, viewDir, sunDir, sunCol), 0.35 + 0.65 * f); }
+  return mix(uInScat, hazeToward(fogCol, viewDir, sunDir, sunCol), 0.18 + 0.82 * f); }
 /// Ambient from a sky above and the lit ground below, by which way a surface
 /// faces: an underside sees the ground's bounce, a top sees the sky.
 vec3 hemi(vec3 n, vec3 amb){ return mix(uGroundCol, amb, n.y * 0.5 + 0.5); }

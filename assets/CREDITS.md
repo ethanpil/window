@@ -1,6 +1,6 @@
 # Where the pictures and sounds come from
 
-Everything here is in the public domain (CC0) and was reworked for the page by
+Everything here is in the public domain (CC0, or for the sounds the Public Domain Mark) and was reworked for the page by
 the scripts in `tools/bake/`. No credit is asked for; it is given gladly.
 
 ## Skies — `sky/`
@@ -45,3 +45,30 @@ Made here, from nothing but arithmetic: `tools/bake/fx.py` works out a wind sea,
 falling water and lit puffs of smoke; `tools/bake/beasts.py` models the sheep,
 cattle, goats, deer, camels, ducks and herons as smooth solids and draws each
 from ten sides.
+
+## Sound — `sound/`
+
+Field recordings in the public domain, cut to loops by `tools/bake/sound.py`.
+All but one are from [Radio Aporee](https://aporee.org/maps/) by way of
+archive.org, each marked there with the Public Domain Mark 1.0; the source of
+each is `https://archive.org/details/<item>`.
+
+| File | Recording | By |
+|---|---|---|
+| `wind-leaves` | aporee_37592_43037 | john grzinich |
+| `wind-open` | aporee_14377_16731 | Frank Schulte |
+| `wind-cold` | aporee_59166_67894 | Bojan Marusic |
+| `birds-field` | aporee_38588_44101 | Felix Blume |
+| `birds-wood` | aporee_64073_73890 | Peter Cusack |
+| `birds-warm` | aporee_33795_38875 | Neville Smithers |
+| `gulls` | aporee_12919_15140 | (see the item) |
+| `surf` | aporee_54709_62567 | Piotrek Zyla |
+| `lap` | aporee_57020_65220 | alas23/sala |
+| `stream` | [Rocky Mountain National Park sound library](https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm), Black Canyon | J. Job, National Park Service |
+| `falls` | aporee_57160_65424 | Bojan Marusic |
+| `rain` | aporee_68550_79418 | collettivocromocinque |
+| `downpour` | aporee_64692_74671 | alas23/sala |
+| `thunder` | aporee_41798_47650 | Felix Blume |
+| `crickets` | aporee_65622_75786 | henry.yohann |
+| `frogs` | aporee_45956_52199 | carsten stabenow |
+| `city` | aporee_59227_67974 | Oleg Rosenfeld |

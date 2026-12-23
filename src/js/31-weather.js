@@ -121,7 +121,7 @@ function updateWeather(t) {
     var ground = lerp(App.albedo.r * 0.3 + App.albedo.g * 0.6 + App.albedo.b * 0.1, 0.8, smoothstep(0.30, 0.80, U.uSnow.value));
     var eye = ph.eye * clamp(Math.pow(0.13 / Math.max(ground, 0.01), 0.28), ph.grey ? 1.12 : 0.74, 1.65);     /* a snowfall is a white day, not a grey one */
     App._inSun = App._inSun == null ? App.inSun : lerp(App._inSun, App.inSun, 0.02);
-    if (!ph.night && !ph.grey) eye *= lerp(1.38, 1, smoothstep(0, 0.6, App._inSun));
+    if (!ph.night && !ph.grey) eye *= lerp(1.95, 1, smoothstep(0, 0.6, App._inSun));
     /* the light of the picture itself, breathing a little */
     var lum = eye * ph.k * (1 - 0.10 * mood) * (1 + 0.05 * Math.sin(t / P.driftPeriod * 6.283 + P.driftPhase));
     PK.set(ph.tint[0], ph.tint[1], ph.tint[2]).multiplyScalar(lum);

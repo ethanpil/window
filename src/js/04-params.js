@@ -568,9 +568,9 @@ function buildParams(seedStr, nonce) {
   /* every landscape needs its own stone: an unknown key used to give
      new THREE.Color(undefined), which is white, and steep ground went chalk */
   P.rockCol = {
-    meadow: '#6b675f', coast: '#8b8477', desert: '#9b6b47', alpine: '#6e6b66', fjord: '#5a5c5e',
+    meadow: '#6b675f', coast: '#8b8477', desert: '#9d7858', alpine: '#6e6b66', fjord: '#5a5c5e',
     savanna: '#7c6a55', lavender: '#8a8272', penthouse: '#6e6a64', bridge: '#66635d',
-    hayfield: '#757064', cascade: '#5e605c', canyon: '#8a4c30', oasis: '#a3805a',
+    hayfield: '#757064', cascade: '#5e605c', canyon: '#94694e', oasis: '#a3805a',
     lakefront: '#6a6862', river: '#6b675f', flowerfield: '#6f6a60', marsh: '#57544b',
     cliffcoast: '#6d6c68', terraces: '#6a6253', orchard: '#8c8371', autumn: '#625c52',
     moor: '#55504a', tundra: '#5c5b57', saltflat: '#857b6e', bamboo: '#5e5a50',

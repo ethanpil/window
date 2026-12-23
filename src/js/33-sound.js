@@ -2,7 +2,7 @@
    11. ambient sound (opt-in)
    ============================================================ */
 var Sound = {
-  ready: false, on: false, layers: [], voices: 0,
+  ready: false, on: false, layers: [], voices: 0, rec: [], recBufs: {}, recorded: false,
 
   /* ---- one-time graph: sources -> pan -> dry + reverb -> master -> limiter ---- */
   build: function () {
@@ -28,6 +28,10 @@ var Sound = {
       this.room = ctx.createBiquadFilter();
       this.room.type = 'lowpass'; this.room.frequency.value = 3400; this.room.Q.value = 0.5;
       this.dry.connect(this.room); this.room.connect(master);
+      /* what is synthesised goes by its own pair of buses, so that it can bow
+         out when the recordings of the place have come */
+      this.syn = ctx.createGain(); this.syn.connect(this.dry);
+      this.synWet = ctx.createGain(); this.synWet.connect(this.wet);
       if (ctx.listener) {
         try {
           if (ctx.listener.forwardX) {
@@ -121,9 +125,9 @@ var Sound = {
     src.connect(flt); flt.connect(gn);
     var tail = pan ? (gn.connect(pan), pan) : gn;
     if (o.at) tail = this.place(tail, o.at[0], o.at[1], o.at[2], o.ref);
-    tail.connect(this.dry);
+    tail.connect(this.syn);
     var send = ctx.createGain(); send.gain.value = o.wet == null ? 0.35 : o.wet;
-    tail.connect(send); send.connect(this.wet);
+    tail.connect(send); send.connect(this.synWet);
     try { src.start(0, Math.random() * 15); } catch (e) { src.start(); }
     if (o.drift) {
       /* a resonant peak that wanders is what makes wind sound like wind */
@@ -293,7 +297,7 @@ var Sound = {
     var P = this.P, B = P.biomeKey, W = P.weather;
     var gap = 1800 + Math.random() * 6000;
     this.eventTimer = setTimeout(function () {
-      if (self.on && self.ctx && !document.hidden) {
+      if (self.on && self.ctx && !document.hidden && !self.recorded) {
         var r = Math.random();
         var side = Math.random() < 0.5 ? -1 : 1;
         if (W.rain > 0.2 && r < 0.9) {
@@ -384,9 +388,9 @@ var Sound = {
     src.connect(flt); flt.connect(pulse); pulse.connect(chirp); chirp.connect(gn);
     var tail = gn;
     if (pan) { pan.pan.value = Math.random() * 1.2 - 0.6; gn.connect(pan); tail = pan; }
-    tail.connect(this.dry);
+    tail.connect(this.syn);
     var send = ctx.createGain(); send.gain.value = 0.5;
-    tail.connect(send); send.connect(this.wet);
+    tail.connect(send); send.connect(this.synWet);
     try { src.start(0, Math.random() * 15); } catch (e) { src.start(); }
     lfo.start();
     this.layers.push({ src: src, gain: gn, filter: flt, lfo: lfo, send: send });
@@ -408,7 +412,7 @@ var Sound = {
     var self = this;
     clearTimeout(this.frogTimer);
     this.frogTimer = setTimeout(function () {
-      if (self.on && self.ctx && !document.hidden) {
+      if (self.on && self.ctx && !document.hidden && !self.recorded) {
         var ctx = self.ctx, t0 = ctx.currentTime + 0.05;
         var n = 2 + Math.floor(Math.random() * 4), f0 = 150 + Math.random() * 110;
         var pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
@@ -439,9 +443,111 @@ var Sound = {
     }, 2500 + Math.random() * 6000);
   },
 
+  /* ---- the recordings (assets/sound): what this place sounds like ----
+     [name, level, {wind: follows the gusts, at: where it comes from, ref}] */
+  wanted: function (P) {
+    var B = P.biomeKey, W = P.weather, T = P.timeA, out = [], add = function (n, level, o) { out.push([n, level, o || {}]); };
+    var cold = P.baseSnow > 0.2 || W.snow > 0 || B === 'tundra', dark = T === 'night' || T === 'dusk';
+    var wood = /^(autumn|orchard|blossom|cascade|alpine|fjord|lakefront|river)$/.test(B), town = B === 'urban' || B === 'penthouse';
+    var side = RNG(P.base + '/hear').f() < 0.5 ? -1 : 1, quiet = 1 - 0.7 * clamp(W.rain, 0, 1);
+    add(cold ? 'wind-cold' : (wood ? 'wind-leaves' : 'wind-open'), town ? 0.16 : (cold ? 0.36 : 0.42), { wind: true });
+    if (W.rain > 0) add(W.rain >= 0.9 ? 'downpour' : 'rain', 0.35 + 0.4 * W.rain);
+    if (B === 'coast' || B === 'cliffcoast') add('surf', B === 'coast' ? 0.75 : 0.55);
+    else if (B === 'river' || B === 'bridge') add('stream', B === 'river' ? 0.45 : 0.3, { at: [side * 10, -2, -16], ref: 14 });
+    else if (B === 'cascade') add('falls', 0.8, { at: [P.fallX, 4, P.fallZ + 20], ref: 90 });
+    else if (/^(lakefront|marsh|oasis|terraces)$/.test(B) && !cold) add('lap', 0.35, { at: [side * 6, -1, -14], ref: 12 });
+    if ((B === 'alpine' || B === 'fjord') && P.falls) add('falls', 0.16, { at: [side * 60, 20, -110], ref: 60 });
+    if (town) add('city', B === 'urban' ? 0.4 : 0.55);
+    if (W.rain < 0.5 && !cold) {
+      if (dark) {
+        if (/^(marsh|lakefront|river|terraces)$/.test(B)) add('frogs', 0.34 * quiet, { at: [side * 18, 0, -26], ref: 22 });
+        if (!/^(penthouse|saltflat|cascade|fjord|alpine|moor|cliffcoast)$/.test(B)) add('crickets', (town ? 0.14 : 0.3) * quiet);
+      } else if (B === 'coast' || B === 'cliffcoast') add('gulls', 0.24 * quiet, { at: [side * 24, 14, -40], ref: 30 });
+      else if (B === 'savanna' || B === 'oasis') add('birds-warm', 0.34 * quiet);
+      else if (!/^(desert|saltflat|canyon|penthouse|moor|tundra)$/.test(B)) add(wood || T === 'dawn' ? 'birds-wood' : 'birds-field', (town ? 0.14 : 0.36) * quiet);
+    }
+    if (W.rain >= 0.9 || W.lightning) add('thunder', 0, { once: true });
+    return out.filter(function (q) { return Assets.has('sound/' + q[0] + '.mp3'); });
+  },
+  /* a decoded recording, or null; the callback form, for Safari */
+  decoded: function (name) {
+    var self = this, key = 'sound/' + name + '.mp3';
+    if (this.recBufs[name]) return Promise.resolve(this.recBufs[name]);
+    return Assets.load(key).then(function () {
+      var data = Assets.data(key);
+      if (!data) return null;
+      delete Assets.img[key];             /* decoding takes the bytes away */
+      return new Promise(function (res) {
+        var no = function () { res(null); };
+        try { var p = self.ctx.decodeAudioData(data, function (b) { self.recBufs[name] = b; res(b); }, no); if (p && p.catch) p.catch(no); } catch (e) { no(); }
+      });
+    });
+  },
+  /* Bring in the recordings of this place, and see out those of the last one.
+     The synthesised sound carries on until they are here, and for good if
+     they never come. */
+  recordings: function () {
+    if (!this.ctx || !this.on || !this.P || this.recFor === this.P) return;
+    var self = this, P = this.recFor = this.P, want = this.wanted(P);
+    this.recorded = false;
+    this.hush(1);
+    Promise.all(want.map(function (q) { return self.decoded(q[0]); })).then(function (bufs) {
+      if (self.P !== P) return;
+      var beds = want.filter(function (q, i) { return bufs[i] && !q[2].once; });
+      /* keep what this place uses, let the rest go: a minute of sound is ten megabytes or more */
+      for (var n in self.recBufs) if (!want.some(function (q) { return q[0] === n; })) delete self.recBufs[n];
+      if (!beds.length || beds.length < want.filter(function (q) { return !q[2].once; }).length) return;
+      beds.forEach(function (q) { self.bedOf(q[0], q[1], q[2]); });
+      self.recorded = true;
+      self.syn.gain.setTargetAtTime(0, self.ctx.currentTime, 1.5);
+      self.synWet.gain.setTargetAtTime(0, self.ctx.currentTime, 1.5);
+    });
+  },
+  hush: function (synth) {
+    var t = this.ctx.currentTime;
+    this.rec.forEach(function (r) {
+      r.gain.gain.cancelScheduledValues(t); r.gain.gain.setTargetAtTime(0, t, 0.7);
+      try { r.src.stop(t + 4); } catch (e) {}
+      r.src.onended = function () { try { r.gain.disconnect(); r.send.disconnect(); r.tail.disconnect(); } catch (e) {} };
+    });
+    this.rec = [];
+    this.syn.gain.setTargetAtTime(synth, t, 0.5); this.synWet.gain.setTargetAtTime(synth, t, 0.5);
+  },
+  /* one looping recording. The file holds a little more than one turn of the
+     loop, so the padding an encoder adds at its ends is never played. */
+  bedOf: function (name, level, o) {
+    var ctx = this.ctx, src = ctx.createBufferSource(), L = MANIFEST.sound[name], t = ctx.currentTime;
+    level *= 2;                          /* the files leave room for a bird close by */
+    src.buffer = this.recBufs[name]; src.loop = true;
+    src.loopStart = L.pad; src.loopEnd = L.pad + L.loop;
+    var g = ctx.createGain(); g.gain.value = 0;
+    g.gain.setTargetAtTime(o.wind ? level * 0.6 : level, t, 1.8);
+    src.connect(g);
+    var tail = o.at ? this.place(g, o.at[0], o.at[1], o.at[2], o.ref) : g;
+    tail.connect(this.dry);
+    var send = ctx.createGain(); send.gain.value = 0.12;
+    tail.connect(send); send.connect(this.wet);
+    src.start(t, L.pad + Math.random() * L.loop);
+    this.rec.push({ src: src, gain: g, send: send, tail: tail, level: level, wind: !!o.wind });
+  },
+  /* a recorded thunderclap: further off is later, lower and duller */
+  clap: function (delay, near) {
+    var buf = this.recBufs.thunder;
+    if (!buf) return false;
+    var ctx = this.ctx, t = ctx.currentTime + delay, src = ctx.createBufferSource(), claps = MANIFEST.sound.thunder.at;
+    var at = claps[Math.floor(Math.random() * claps.length)];
+    src.buffer = buf; src.playbackRate.value = 0.8 + 0.2 * near + Math.random() * 0.12;
+    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500 + near * near * 9000;
+    var g = ctx.createGain(); g.gain.value = 0.45 + near * 0.75;
+    src.connect(lp); lp.connect(g); g.connect(this.dry);
+    src.start(t, at[0], at[1]);
+    src.onended = function () { try { g.disconnect(); } catch (e) {} };
+    return true;
+  },
+
   /* ---- thunder: a rolling low rumble; near strikes crack first ---- */
   rumble: function (delay, near) {
-    if (!this.on || !this.ctx) return;
+    if (!this.on || !this.ctx || this.clap(delay || 0, near || 0)) return;
     var ctx = this.ctx, t = ctx.currentTime + (delay || 0);
     near = near || 0;
     var src = ctx.createBufferSource(); src.buffer = this.buf;
@@ -494,7 +600,7 @@ var Sound = {
 
   /* ---- birds: partials, vibrato and a syllable rhythm, heard across a field ---- */
   call: function () {
-    if (!this.on || !this.ctx || !this.voice || this.voices > 3) return;
+    if (!this.on || !this.ctx || !this.voice || this.voices > 3 || this.recorded) return;
     var ctx = this.ctx, self = this;
     var kind = this.voice, t0 = ctx.currentTime + 0.02;
     var out = ctx.createGain();
@@ -611,6 +717,7 @@ var Sound = {
     this.layers = [];
     this.surfLow = this.surfHi = this.rustle = null;
     this.buildLayers();
+    this.recordings();
     if (this.on && this.birdsong) this.scheduleChirp();
   },
 
@@ -620,6 +727,7 @@ var Sound = {
     this.on = !this.on;
     if (this.on && this.ctx.state === 'suspended') this.ctx.resume();
     if (this.on && this.birdsong) this.scheduleChirp(); else clearTimeout(this.chirpTimer);
+    if (this.on) this.recordings();
     /* a slow fade in and out: nothing here should ever start abruptly */
     this.master.gain.setTargetAtTime(this.on ? 0.85 : 0, this.ctx.currentTime, this.on ? 1.6 : 0.9);
     return this.on;
@@ -636,6 +744,10 @@ var Sound = {
     var f = (bd.freq * (0.6 + g * 1.3 * (0.4 + w))) * (1 + open * 1.4);
     this.windFilter.frequency.setTargetAtTime(f, t, 0.7);
     this.windGain.gain.setTargetAtTime((bd.gain + g * bd.gust * w) * (1 + open * 0.8), t, 0.8);
+    for (var i = 0; i < this.rec.length; i++) {
+      var rc = this.rec[i];
+      if (rc.wind) rc.gain.gain.setTargetAtTime(rc.level * (0.35 + 1.15 * g * (0.4 + w)) * (1 + open * 0.5), t, 0.9);
+    }
     var rs = bd.gust / 0.32;
     if (this.res1) this.res1.gain.gain.setTargetAtTime((0.05 + g * 0.10 * w) * rs, t, 1.1);
     if (this.res2) this.res2.gain.gain.setTargetAtTime((0.02 + g * 0.07 * w) * rs, t, 1.3);
@@ -649,3 +761,4 @@ var Sound = {
   }
 };
 
+App.sound = Sound;

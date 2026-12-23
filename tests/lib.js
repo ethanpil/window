@@ -97,7 +97,7 @@ function noWinter() {
 
 /* ---- server ---- */
 
-var MIME = { webp: 'image/webp', jpg: 'image/jpeg', bin: 'application/octet-stream', m4a: 'audio/mp4', json: 'application/json' };
+var MIME = { webp: 'image/webp', jpg: 'image/jpeg', bin: 'application/octet-stream', mp3: 'audio/mpeg', json: 'application/json' };
 
 /* Serve one html file (default index.html), and the files in assets/, on 127.0.0.1. With expose, the
    served copy has `var App = {};` rewritten so tests can reach window.__App;

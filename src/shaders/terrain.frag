@@ -537,7 +537,7 @@ void main(){
   lit += uSunCol * lin(uTip) * pow(max(dot(normalize(vW - uCamPos), normalize(uSunDir)), 0.0), 4.0) * graze * fieldK * 0.35 * sh * (1.0 - uSnow);
   vec3 Vw = normalize(uCamPos - vW), Rw = reflect(-Vw, vN);
   vec3 skyR = mix(horizonAt(Rw, uFogCol, uSunDir), uZenith, smoothstep(0.0, 0.6, Rw.y));
-  float Fw = 0.02 + 0.98 * pow(1.0 - max(dot(vN, Vw), 0.0), 5.0);
+  float Fw = 0.02 + 0.98 * pow(1.0 - max(dot(vN, Vw), 0.15), 5.0);     /// (rough ground is never quite a mirror)
   /// dry sand is brightest looking down-sun (each grain hides its own
   /// shadow): a broad glow round the shadow of your own head
   lit *= 1.0 + uSand * 0.22 * pow(max(dot(Vw, normalize(uSunDir)), 0.0), 6.0) * sh * (1.0 - uWet);
@@ -551,7 +551,7 @@ void main(){
     vec3 wat = mix(body, skyW, Fr * 0.85) + uSunCol * pow(max(dot(Rr, normalize(uSunDir)), 0.0), 60.0) * sh * 0.5;
     lit = mix(lit, wat, rivM);
   }
-  lit = mix(lit, skyR, max(uWet * mix(Fw * 0.5, 0.7, pud), shore * (1.0 - under) * Fw * 0.45));
+  lit = mix(lit, skyR, max(uWet * mix(Fw * 0.5 * smoothstep(0.75, 0.97, vN.y), 0.7, pud), shore * (1.0 - under) * Fw * 0.45));
   float laid = snowLaid(lieN, texture2D(uTex, vW.xz * 0.09).r, vN.y);
   /// hollows go a little blue, the crust has a fine grain, drifts read in the light.
   /// Lit like everything else (scaled so a clear midday matches the old flat
@@ -574,8 +574,20 @@ void main(){
     float kT = 1.0 - smoothstep(0.30, 0.85, fwidth(tu));
     float bund = (1.0 - smoothstep(0.08, 0.22, abs(fract(tu) - 0.5))) * kT * smoothstep(22.0, 48.0, length(vW.xz));
     float level = max(1.0 - smoothstep(0.02, 0.10, slope), kT * smoothstep(40.0, 90.0, length(vW.xz))) * (1.0 - bund);
-    vec3 still = mix(uFogCol, uZenith, 0.45) * 0.92;
-    lit = mix(lit, mix(lit * 0.7, still, 0.8), level * 0.55);
+    /// each tread is cut into plots; in some the rice is up and hides the
+    /// water, in others it is a mirror with a few seedlings in it
+    float tid = floor(tu + 0.5), aw = (vW.x * 0.8 + vW.z * 0.6) / 34.0 + tid * 0.37;
+    float plot = fract(sin(dot(vec2(tid, floor(aw)), vec2(12.9898, 78.233))) * 43758.5453);
+    float rice = mix(0.45, smoothstep(0.45, 0.75, plot + 0.35 * (dirt - 0.5)), kT * (1.0 - smoothstep(0.3, 0.85, fwidth(aw))));
+    vec3 Rs = reflect(-Vw, normalize(vec3(0.0, 1.0, 0.0) + 0.02 * vec3(sin(vW.x * 1.7 + uTime), 0.0, cos(vW.z * 1.9 + uTime * 1.1))));
+#ifdef PHOTO
+    vec3 still = unpackSky(texture2D(uSkyPhoto, skyUv(vec3(Rs.x, max(Rs.y, 0.01), Rs.z))).rgb) * uPhotoK;
+#else
+    vec3 still = mix(horizonAt(Rs, uFogCol, uSunDir), uZenith, smoothstep(0.0, 0.6, Rs.y));
+#endif
+    float Fs = 0.02 + 0.98 * pow(1.0 - max(Vw.y, 0.0), 5.0);
+    vec3 mud = vec3(0.070, 0.058, 0.036) * light;
+    lit = mix(lit, mix(mix(mud, still, max(Fs, 0.35)), lit, 0.75 * rice), level);
     lit *= 1.0 - 0.38 * bund;
   }
   /// the mirage: ground seen within half a degree of the horizon, past
