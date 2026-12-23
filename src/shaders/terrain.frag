@@ -66,8 +66,10 @@ varying vec3 vW; varying vec3 vN; varying float vFog;
 /// how much of the ground here the snow hides: a thin fall lies in the
 /// hollows first; a deep one covers everything
 float snowLaid(float lieN, float fineN, float ny){
-  float want = uSnow * (0.35 + 0.65 * smoothstep(0.55, 0.95, ny));
-  return smoothstep(0.42, 0.62, lieN * 0.6 + fineN * 0.25 + want * 1.25 - 0.55 + 0.4 * smoothstep(0.26, 0.46, want)) * min(1.0, want * 1.5);
+  /// a thin fall is seen first: it whitens the ground as soon as the trees;
+  /// a steep bank holds it on its ledges
+  float want = uSnow * (1.0 + 0.55 * (1.0 - uSnow)) * (0.45 + 0.55 * smoothstep(0.50, 0.90, ny + (fineN - 0.5) * 0.40 + (lieN - 0.5) * 0.30));
+  return smoothstep(0.42, 0.62, lieN * 0.6 + fineN * 0.25 + want * 1.25 - 0.55 + 0.4 * smoothstep(0.26, 0.46, want)) * min(1.0, want * 2.2);
 }
 #ifdef SCAN
 #include "scan.glsl"
@@ -400,12 +402,18 @@ void main(){
   /// direction is undefined and flips across it: hand over to the
   /// ground's top-down first tap, already fetched
   bb = mix(c0.gr, bb, smoothstep(0.04, 0.20, length(vN.xz)));
+  /// Grass holds on the ledges of a mountain's face, in level runs, more of
+  /// it low down and where the face leans back; and where water seeps down
+  /// it the stone is stained dark.
+  float bare = (1.0 - uStrata) * (1.0 - uSand) * (1.0 - uSalt), seep = smoothstep(0.50, 0.72, bb.x) * bare;
+  float ledge = texture2D(uTex, vec2(dot(vW.xz, vec2(-fN.y, fN.x)) * 0.0085, vW.y * 0.034) + vec2(0.7, 0.2)).g;
+  rockW *= 1.0 - 0.85 * bare * (1.0 - high) * smoothstep(0.50, 0.60, ledge + (0.40 - slope) * 0.55 + (c2.g - cM.g) * 0.4) * steep;
 #ifdef SCAN
   bb = mix(vec2(0.46, 0.44), bb, 0.3);      /// the scan carries the grain; this only the broad stains
 #endif
   float rmod = bb.x;
   float gully = smoothstep(0.08, 0.2, bb.x - bb.y);
-  vec3 rockC = (uStrata > 0.5 ? bedC * mix(1.06, 0.90, hardB) : uRock) * (0.70 + 0.65 * rmod) * (1.0 - 0.26 * gully) * (1.0 - 0.22 * smoothstep(0.42, 0.22, rmod));
+  vec3 rockC = (uStrata > 0.5 ? bedC * mix(1.06, 0.90, hardB) : uRock) * (0.70 + 0.65 * rmod) * (1.0 - 0.26 * gully) * (1.0 - 0.22 * smoothstep(0.42, 0.22, rmod)) * (1.0 - 0.34 * seep);
   /// desert varnish: dark streaks down the cliffs where water runs off
   /// the rim, heaviest on the hard beds; their mean once too fine
   if (uStrata > 0.5) {

@@ -405,6 +405,13 @@ function makeHeightField(P) {
       return -P.storey + smoothstep(900, 2000, d) * (far * 0.6 + fbm2(x * 0.004, z * 0.004, s, 2) * 6);
     };
   }
+  /* Ledges: a height is held back below each bench and hurried past it, so a
+     mountainside goes up in cliffs with narrow shelves between, where grass
+     and snow lie. The benches are tilted and come and go along the face. */
+  var benched = function (h, x, z, k) {
+    var L = 30, q = h / L + 0.9 * fbm2(x * 0.007 + 2.1, z * 0.007, s + 77, 2);
+    return h - k * smoothstep(8, 40, h) * 0.75 * L / 6.2832 * Math.sin(q * 6.2832);
+  };
   if (kind === 'marsh') {
     return function (x, z) {
       var d = Math.sqrt(x * x + z * z);
@@ -428,11 +435,14 @@ function makeHeightField(P) {
       h += r2 * pk * 1.35 * smoothstep(300, 1000, d);
       /* the valley sides, close in either hand and running away up the view */
       var vs = Math.abs(x - P.valleyX + fbm2(z * 0.004, 7.7, s + 5, 2) * P.valleyW * 0.6);
+      /* fins and gullies on the steep ground: buttresses that stand out into
+         the valley, and relief that deepens the higher it stands */
+      var up = smoothstep(P.valleyW * 1.05, P.valleyW * 1.9, vs) * smoothstep(20, 90, d);
+      var cg = up > 0 ? crags(x, z, s + 401) - 0.45 : 0;
+      vs += cg * up * P.valleyW * 0.7;
       var wallUp = smoothstep(P.valleyW, P.valleyW * 3.2, vs) * (0.55 + 0.45 * ridged(x * 0.006, z * 0.006, s + 61, 3));
       h += wallUp * pk * P.valleyLift * smoothstep(12, 90, d);
-      /* fins and gullies on the steep ground, deeper the higher it stands */
-      var up = smoothstep(P.valleyW * 1.15, P.valleyW * 2.6, vs) * smoothstep(40, 160, d);
-      if (up > 0) h += (crags(x, z, s + 401) - 0.45) * (16 + 0.24 * pk) * up;
+      if (up > 0) h = benched(h + cg * (16 + 0.22 * pk) * up, x, z, up);
       return h;
     };
   }
@@ -442,10 +452,12 @@ function makeHeightField(P) {
       var d = Math.sqrt(x * x + z * z);
       var ax = Math.abs(x);
       var ramp = smoothstep(22, 95, d);
-      var wall = smoothstep(ch * 0.45, ch * 1.3, ax);
+      /* buttresses stand out into the water and gullies run back between them */
+      var side = smoothstep(ch * 0.42, ch * 0.75, ax), cg = side > 0 ? crags(x, z, s + 401) - 0.45 : 0;
+      var wall = smoothstep(ch * 0.45, ch * 1.3, ax + cg * side * ramp * 46);
       var rough = 0.55 + 0.45 * ridged(x * 0.0045 + 1.7, z * 0.0045, s, 4);
       var h = wall * wh * rough * ramp;
-      if (wall > 0.02) h += (crags(x, z, s + 401) - 0.45) * (14 + 0.24 * wh) * ramp * smoothstep(0.02, 0.6, wall);
+      if (wall > 0.02) h = benched(h + cg * (14 + 0.24 * wh) * ramp * smoothstep(0.02, 0.6, wall), x, z, ramp * smoothstep(0.02, 0.3, wall));
       h -= 5.5 * smoothstep(16, 70, d) * (1 - wall);        /* the channel floor */
       h += fbm2(x * 0.016, z * 0.016, s + 31, 3) * 3.2 * ramp;
       h += Math.pow(ridged(x * 0.004, z * 0.004, s + 91, 4), 1.3) * wh * 0.75 * smoothstep(330, 780, d);

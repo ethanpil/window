@@ -60,32 +60,45 @@ function buildFalls(scene, P, R, U, H) {
     found.push([x, z, top, drop, stepX, stepZ]);
   }
   found.sort(function (p, q) { return q[3] - p[3]; });
-  for (var fi = 0; fi < found.length && picks.length < P.falls; fi++) {
-    var f = found[fi], near = picks.some(function (p) { return Math.abs(p[0] - f[0]) + Math.abs(p[1] - f[1]) < 70; });
-    if (near) continue;
-    picks.push([f[0] + f[4] * 0.25, f[1] + f[5] * 0.25, f[2], Math.min(f[3] * 0.95, 120), FR.range(3, 7)]);
-    App._features.push(['waterfall', f[0], f[1]]);
+  /* Each fall is a ribbon laid down the rock from its lip, a little proud of
+     it. It goes the way water goes: over the lowest place near by, then down
+     the steepest way, its turns eased so that it swings into a gully rather
+     than jerking from side to side, for as long as the ground keeps dropping
+     steeply (a ledge or two on the way will not stop it). */
+  var trace = function (x0, z0) {
+    var l0 = Math.sqrt(x0 * x0 + z0 * z0) || 1, wx = -x0 / l0, wz = -z0 / l0, px = x0, pz = z0, q;
+    for (q = -6; q <= 6; q++) { var qx = x0 - wz * q * 2.5, qz = z0 + wx * q * 2.5; if (H(qx, qz) < H(px, pz)) { px = qx; pz = qz; } }
+    var h = H(px, pz), top = h, line = [[px, h + 1.2, pz]], easy = 0;
+    for (var n = 0; n < 90 && top - h < 180; n++) {
+      var gx = H(px - 2, pz) - H(px + 2, pz), gz = H(px, pz - 2) - H(px, pz + 2), gl = Math.sqrt(gx * gx + gz * gz);
+      if (gl > 0.4) {
+        wx = wx * 0.55 + gx / gl * 0.45; wz = wz * 0.55 + gz / gl * 0.45;
+        var wl = Math.sqrt(wx * wx + wz * wz) || 1; wx /= wl; wz /= wl;
+      }
+      px += wx * 2; pz += wz * 2;
+      var h1 = H(px, pz);
+      if (P.waterY != null && h1 < P.waterY + 0.3) { line.push([px, Math.max(h1, P.waterY) + 0.6, pz]); easy = 0; break; }
+      easy = h - h1 < 1.5 ? easy + 1 : 0;
+      line.push([px, h1 + 1.2, pz]); h = h1;
+      if (easy > 3) break;
+    }
+    line.length -= Math.min(easy, line.length - 1);
+    return line;
+  };
+  for (var fi = 0; fi < Math.min(found.length, 80) && picks.length < P.falls; fi++) {
+    var f = found[fi], line0 = trace(f[0], f[1]), lip = line0[0], end = line0[line0.length - 1];
+    /* a real drop, seen from the window: steep over all, and clear of the others */
+    if (lip[1] - end[1] < 18 || lip[1] - end[1] < 0.8 * Math.sqrt((lip[0] - end[0]) * (lip[0] - end[0]) + (lip[2] - end[2]) * (lip[2] - end[2]))) continue;
+    if (picks.some(function (p) { return Math.abs(p.line[0][0] - lip[0]) + Math.abs(p.line[0][2] - lip[2]) < 70; })) continue;
+    picks.push({ line: line0, w: FR.range(2.2, 4.8) });
+    App._features.push(['waterfall', lip[0], lip[2]]);
   }
   if (!picks.length) return;
-  /* Each fall is a ribbon laid down the rock from its lip toward the viewer,
-     a little proud of it, for as long as the ground keeps dropping steeply.
-     A card hung straight down from the lip went into the face of any wall
-     that leaned back, and only a stub showed at the top. */
   var pos = [], side = [], along = [], seeds = [], wids = [], lens = [], idx = [];
   var seedsR = [];
   for (var i = 0; i < picks.length; i++) seedsR.push(FR.range(0, 6.283));
   for (i = 0; i < picks.length; i++) {
-    var pk = picks[i], ux = -pk[0], uz = -pk[1], ul = Math.sqrt(ux * ux + uz * uz) || 1;
-    ux /= ul; uz /= ul;
-    var x0 = pk[0] - ux * 6.5, z0 = pk[1] - uz * 6.5, fallTop = pk[2], line = [], lastH = fallTop;
-    for (var sd = 0; sd < 300; sd += 2.5) {
-      var px = x0 + ux * sd, pz = z0 + uz * sd, h = H(px, pz);
-      if (sd > 0 && (lastH - h < 0.35 || fallTop - h > 180)) break;     /* the ground has levelled out */
-      if (P.waterY != null && h < P.waterY + 0.3) { line.push([px, Math.max(h, P.waterY) + 0.6, pz]); break; }
-      line.push([px, h + 1.2, pz]);
-      lastH = h;
-    }
-    if (line.length < 3) line = [[pk[0], fallTop + 1.2, pk[1]], [pk[0], fallTop - pk[3] * 0.5, pk[1]], [pk[0], fallTop - pk[3], pk[1]]];
+    var line = picks[i].line, wd = picks[i].w, mid = line[line.length >> 1], ul = Math.sqrt(mid[0] * mid[0] + mid[2] * mid[2]) || 1, ux = -mid[0] / ul, uz = -mid[2] / ul;
     var fallDrop = line[0][1] - line[line.length - 1][1];
     var start = pos.length / 3;
     /* the edges are set out here, across the line of sight from the window,
@@ -93,12 +106,16 @@ function buildFalls(scene, P, R, U, H) {
        middle's height, they went into any wall that curved round the fall */
     var rx = -uz, rz = ux;
     for (var k = 0; k < line.length; k++) {
-      var dnk = k / (line.length - 1), hw = 0.5 * pk[4] * (1 + dnk * 0.5 + smoothstep(0.82, 1.0, dnk) * 1.6);
+      var dnk = k / (line.length - 1), hw = 0.5 * wd * (1 + dnk * 0.5 + smoothstep(0.82, 1.0, dnk) * 1.6);
+      /* across the way it runs */
+      var la = line[Math.max(k - 1, 0)], lb = line[Math.min(k + 1, line.length - 1)], ld = Math.sqrt((lb[0] - la[0]) * (lb[0] - la[0]) + (lb[2] - la[2]) * (lb[2] - la[2])) || 1;
+      rx = -(lb[2] - la[2]) / ld; rz = (lb[0] - la[0]) / ld;
+      if (rx * -uz + rz * ux < 0.35) { rx = -uz; rz = ux; }
       for (var e = -1; e <= 1; e += 2) {
         var ex = line[k][0] + rx * e * hw, ez = line[k][2] + rz * e * hw;
         pos.push(ex, Math.max(line[k][1] - 0.6, H(ex, ez) + 0.6), ez);
         side.push(e); along.push(k / (line.length - 1));
-        seeds.push(seedsR[i]); wids.push(pk[4]); lens.push(Math.max(fallDrop, 10));
+        seeds.push(seedsR[i]); wids.push(wd); lens.push(Math.max(fallDrop, 10));
       }
       if (k < line.length - 1) {
         var o = start + k * 2;
