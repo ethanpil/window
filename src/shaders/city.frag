@@ -104,7 +104,8 @@ void main(){
   /// breaks from one to the next
   vec2 pane = vec2(ci + side * 517.0, fl) + floor(seed * 911.0);
   vec2 tilt = (vec2(h21(pane), h21(pane + 7.7)) - 0.5) * 0.030 + (vec2(fx, fy) - 0.5) * 0.022;
-  vec3 tU = mix(vec3(N.z, 0.0, -N.x), vec3(0.0), isTop);
+  /// the way u runs along this wall, which is the same on opposite walls
+  vec3 tU = mix(vec3(N.z, 0.0, -N.x) * mix(sign(N.z), -sign(N.x), side), vec3(0.0), isTop);
   vec3 Np = normalize(N + (tU * tilt.x + vec3(0.0, tilt.y, 0.0)) * kW * wallK);
   vec3 V = normalize(cameraPosition - vW), Rf = reflect(-V, Np);
   float F = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);

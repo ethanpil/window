@@ -122,8 +122,12 @@ function drawMirror() {
   E[2] = c.x; E[6] = c.y; E[10] = c.z + 1 - 0.003; E[14] = c.w;
   v.projectionMatrixInverse.copy(P4).invert();
   var hide = [W, App.room, App.grass, App.rain, App.snow, App.leaves, App.motes].concat(App.flowerMeshes || []).filter(function (o) { return o && o.visible; });
+  /* the water adds the sun's glint itself */
+  var sv = App.sky.material.uniforms.uSunVis, sun = sv.value;
+  sv.value = 0;
   hide.forEach(function (o) { o.visible = false; });
   r.setRenderTarget(M.rt); r.clear(); r.render(App.scene, v);
   hide.forEach(function (o) { o.visible = true; });
+  sv.value = sun;
   W.material.uniforms.uReflOn.value = 1;
 }
