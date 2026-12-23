@@ -721,7 +721,7 @@ var Sound = {
     this.layers = [];
     this.surfLow = this.surfHi = this.rustle = null;
     this.buildLayers();
-    this.recordings();
+    if (this.on) this.recordings(); else if (this.rec.length) { this.hush(1); this.recFor = null; }
     if (this.on && this.birdsong) this.scheduleChirp();
   },
 

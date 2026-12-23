@@ -248,7 +248,7 @@ function buildTerraceWall(scene, P, U, H) {
   }
   if (!items.length) return;
   instanceSolid(scene, boundaryStone(WR), items,
-    solidMat(U, WR.pick(['#8b8578', '#7d7a70', '#948d7e', '#8a7f6e']), { rib: 0, grain: 2, spines: 0, body2: '#9a9488', lichen: '#9aa15a', scan: 'crag' }));
+    solidMat(U, WR.pick(['#8b8578', '#7d7a70', '#948d7e', '#8a7f6e']), { rib: 0, grain: 2, spines: 0, body2: '#9a9488', lichen: '#9aa15a', scan: groundScans(P).rock }));
 }
 
 function boundaryBillboards(scene, P, R, U, H, items, kind) {

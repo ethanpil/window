@@ -185,7 +185,7 @@ function bindUI() {
   var closePaste = function () { paste.hidden = true; wake(); };
   var submitPaste = function () {
     var v = pasteIn.value.trim();
-    var valid = isSceneCode(v) || parseSeed(v).valid;
+    var valid = decodeScene(v) || !isSceneCode(v) && parseSeed(v).valid;
     if (!valid) { pasteMsg.textContent = 'That is not an Ingredients-Seed or a seed. A seed is up to eight hex characters.'; return; }
     closePaste();
     whenFree(function () { if (isSceneCode(v)) applyScene(v); else go(v); });
@@ -301,7 +301,8 @@ function bindUI() {
     var cur = App.qAuto ? 0 : App.qTier + 1;
     var next = (cur + 1) % Q_STEPS.length;
     if (next === 0) {
-      App.qAuto = true; App.qChanges = 0; App.qSettle = App.qGood = 0; App.qCap = topTier(); App.qWait = 6;
+      endTrial();
+      App.qAuto = true; App.qChanges = 0; App.qSettle = App.qGood = App.qBad = 0; App.qCap = topTier(); App.qWait = 6;
       Prefs.set('qAuto', true);
       Prefs.set('qFound', null);
       updateHUD(App.P);

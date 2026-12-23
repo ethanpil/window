@@ -376,7 +376,7 @@ var GLSL = (function (src) {
   "sky.vert": "varying vec3 vDir;\nvoid main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
   "smoke.frag": "#include \"tone.glsl\"\nvarying float vA; varying vec2 vUv; varying vec3 vTint, vSun, vAmb, vTo;\n#ifdef PUFFS\nuniform sampler2D uMap;\n#endif\nvoid main(){\n#ifdef PUFFS\n  vec3 t = texture2D(uMap, vUv).rgb;\n  float a = vA * t.r;\n  if (a \u003c 0.004) discard;\n  vec3 w = vTo * vTo;\n  float lit = w.x * t.g + w.y * t.b + w.z * (vTo.z > 0.0 ? 0.85 : 1.6 * (1.0 - t.r) + 0.15);\n  gl_FragColor = vec4(tone(0.82 * (vSun * lit * 0.55 + vAmb * (0.55 + 0.45 * t.b))), a);\n#else\n  float d = length(vUv - 0.5);\n  float a = vA * (1.0 - smoothstep(0.14, 0.5, d));\n  if (a \u003c 0.004) discard;\n  gl_FragColor = vec4(tone(vTint * 0.92), a);\n#endif\n}",
   "smoke.vert": "attribute vec3 iAttr;\nuniform float uTime, uWind, uFogDensity, uScale, uSpray;\nuniform vec2 uWindDir; uniform vec3 uCamPos, uOrigin, uFogCol, uSunDir, uSunCol, uAmbCol;\nvarying float vA; varying vec2 vUv; varying vec3 vTint, vSun, vAmb, vTo;\n#include \"common.glsl\"\nvoid main(){\n  float life = fract(iAttr.x + uTime * 0.055);\n  float rise = life * uScale * mix(2.6, 0.75, uSpray);\n  vec3 wp = uOrigin + vec3(0.0, rise, 0.0);\n  wp.xz += uWindDir * life * life * uScale * mix(2.2 + 5.0 * uWind, 0.4 + 0.9 * uWind, uSpray);\n  wp.xz += uSpray * vec2(fract(iAttr.y * 3.7) * 2.0 - 1.0, 0.5 * fract(iAttr.y * 9.1)) * sqrt(life) * uScale * 0.9;\n  wp.x += sin(uTime * 0.5 + iAttr.y) * life * uScale * 0.30;\n  float size = uScale * (0.16 + life * 0.85) * iAttr.z;\n  vec3 toCam = normalize(uCamPos - wp);\n  vec3 right = normalize(cross(vec3(0.0,1.0,0.0), toCam));\n  vec3 up = normalize(cross(toCam, right));\n#ifdef PUFFS\n  vec3 L = normalize(uSunDir); float sx = dot(L, right), flip = sx \u003c 0.0 ? -1.0 : 1.0;\n  size *= 1.7;\n  float rs = sin(iAttr.y * 3.0) * 0.45, rc = cos(rs);\n  vec2 q = vec2(position.x * rc - position.y * rs, position.x * rs + position.y * rc);\n  vec3 p = wp + right * q.x * size + up * q.y * size;\n  vTo = vec3(abs(sx), max(L.y, 0.0), dot(L, toCam));\n  vSun = uSunCol; vAmb = uAmbCol;\n  float pick = floor(fract(iAttr.y * 5.37) * 8.0);\n  vA = smoothstep(0.0, 0.06, life) * (1.0 - smoothstep(0.30, 1.0, life)) * 0.62;\n  vTint = vec3(0.0);\n  vUv = (vec2(mod(pick, 4.0), floor(pick / 4.0)) + clamp(vec2((uv.x - 0.5) * flip + 0.5, uv.y), 0.004, 0.996)) * vec2(0.25, 0.5);\n#else\n  vec3 p = wp + right * position.x * size + up * position.y * size;\n  vA = smoothstep(0.0, 0.10, life) * (1.0 - smoothstep(0.35, 1.0, life)) * 0.42;\n  vSun = vAmb = vTo = vec3(0.0);\n  vTint = uAmbCol * 1.2 + uSunCol * 0.55 * max(uSunDir.y, 0.0);\n  vUv = uv;\n#endif\n  vec4 mv = modelViewMatrix * vec4(p, 1.0);\n  vA *= 1.0 - fogAmt(-mv.z, uFogDensity);\n  vA *= mix(1.0, 0.34, uSpray);\n  gl_Position = projectionMatrix * mv;\n}",
-  "solid.frag": "#include \"tone.glsl\"\nuniform vec3 uSpine, uTipCol, uBody2, uLichen, uBody; uniform float uRib, uNodes, uGrain, uRibN, uSpines, uTipMix, uBarkN, uBarkPlate, uTwoTone, uVarn;\nuniform vec3 uSunDir, uSunCol, uSnowCol; uniform float uSnow, uShadow, uTime, uLift, uThin;\n#include \"common.glsl\"\nfloat bandLimit(float x, float freq){ float w = fwidth(x) * freq; return 1.0 - smoothstep(0.30, 0.85, w); }\nvarying vec3 vCol; varying float vRib; varying float vUp; varying float vSeed; varying vec3 vLocal; varying vec3 vNrm;\nvarying vec3 vWp; varying vec3 vHaze; varying float vFogF; varying vec3 vMet; varying vec3 vNl; varying vec2 vToCam;\nuniform vec4 uFac; uniform vec3 uFac2;\n#ifdef SCAN\n#define LICHEN 0.18\n#include \"scan.glsl\"\nuniform sampler2D uScan, uScanN; uniform vec2 uScanM;\n#else\n#define LICHEN 0.45\n#endif\nfloat h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat vn3(vec3 p){\n  vec3 i = floor(p), f = fract(p);\n  f = f * f * (3.0 - 2.0 * f);\n  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),\n             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);\n}\nvoid main(){\n  vec3 Nw = normalize(vNrm); float hollow = 1.0; vec3 det = vec3(1.0);\n#ifdef SCAN\n  {\n    vec3 bent;\n    det = scanTri(uScan, uScanN, vMet * uScanM.x + vSeed * 0.37, normalize(vNl), uScanM.y, bent, hollow);\n    det = mix(vec3(dot(det, vec3(0.333))), det, 0.45);\n    float rc = cos(vSeed), rs = sin(vSeed);\n    Nw = normalize(vec3(bent.x * rc - bent.z * rs, bent.y, bent.x * rs + bent.z * rc));\n    hollow *= 1.0 + 0.45 * (Nw.y - normalize(vNrm).y);\n  }\n#endif\n  float diff = max(dot(Nw, normalize(uSunDir)), 0.0);\n  float sh = mix(1.0 - uShadow, 1.0, cloudShade(vWp.xz, uTime)) * mix(0.03, 1.0, bakedSun(vWp, uLift));\n  vec3 c = mix((vCol * hollow + uBody * uSunCol * diff * 1.15 * sh * (1.0 - 0.25 * uWet)) * det, vHaze, vFogF);\n  vec3 litC = c;\n  if (uTwoTone > 0.5) c *= mix(vec3(1.0), uBody2 / max(uBody, vec3(0.02)), step(0.5, vRib));\n  if (uThin > 0.0) c *= mix(uBody2 / max(uBody, vec3(0.02)), vec3(1.0), clamp(uThin / max(fwidth(vWp.z), 1e-4), 0.0, 1.0));\n  float rr = vRib * 6.2832 * uRibN;\n  float kRib = bandLimit(vRib, uRibN);\n  if (uRib > 0.01) c *= 1.0 + 0.16 * uRib * cos(rr) * kRib;\n  if (uSpines > 0.01) {\n    float kSpine = min(kRib, bandLimit(vUp, 26.0 * uSpines));\n    float crest = uRib > 0.01 ? smoothstep(0.55, 1.0, abs(cos(rr))) : smoothstep(0.7, 1.0, fract(sin(floor(vRib * 40.0) * 7.1 + vSeed) * 43758.5));\n    float ribIdx = floor(vRib * uRibN + 0.5);\n    float stepUp = fract(vUp * 26.0 * uSpines + vSeed * 0.62 + fract(sin(ribIdx * 12.9 + vSeed) * 4375.5));\n    float areole = smoothstep(0.32, 0.5, stepUp) * smoothstep(0.68, 0.5, stepUp);\n    float amt = clamp(crest * areole * 0.70 * uSpines, 0.0, 0.85);\n    c = mix(c, uSpine * (0.35 + 0.65 * length(litC)), mix(0.09 * uSpines, amt, kSpine));\n  }\n  c = mix(c, uTipCol * (0.4 + 0.6 * length(litC)), uTipMix * smoothstep(0.72, 1.0, vUp));\n  if (uNodes > 0.5) {\n    float seg = fract(vUp * 7.0 + vSeed * 0.3);\n    c *= 0.78 + 0.22 * smoothstep(0.02, 0.13, seg);\n    c *= 1.0 + 0.10 * cos(vRib * 25.13) * bandLimit(vRib, 4.0);\n  }\n  if (uGrain > 3.5) {\n    vec3 m = vMet, nl = normalize(vNl);\n    float wall = (1.0 - step(0.5, vRib)) * (1.0 - smoothstep(0.35, 0.6, abs(nl.y)));\n    float rnd = uFac2.z;\n    float rad = length(m.xz);\n    float u = abs(nl.x) > abs(nl.z) ? m.z : m.x;\n    if (rnd > 0.5) u = atan(dot(m.xz, vec2(-vToCam.y, vToCam.x)), dot(m.xz, vToCam) + 1e-5) * rad;\n    float v = m.y;\n    float wu = fwidth(u), wv = fwidth(v);\n    float kd = uFac.x, g = 1.0;\n    if (kd \u003c 0.5) {\n      float bu = u / 0.22, kb = 1.0 - smoothstep(0.30, 0.85, wu / 0.22);\n      g = (1.0 - 0.32 * smoothstep(0.84, 1.0, abs(fract(bu) - 0.5) * 2.0) * kb) * (1.0 + 0.12 * (h3(vec3(floor(bu), vSeed, 2.0)) - 0.5) * kb);\n    } else if (kd \u003c 1.5) {\n      float bv = v / 0.27, kl = 1.0 - smoothstep(0.30, 0.85, wv / 0.27);\n      g = mix(0.86, 0.60 + 0.48 * sin(fract(bv) * 3.1416), kl) * (1.0 + 0.10 * (h3(vec3(floor(bv), vSeed, 4.0)) - 0.5) * kl);\n    } else if (kd \u003c 2.5) {\n      g = 0.92 + 0.16 * vn3(m * 0.8 + vSeed);\n    } else if (kd \u003c 4.5) {\n      vec2 bs = kd \u003c 3.5 ? vec2(0.55, 0.32) : vec2(0.23, 0.075);\n      float row = floor(v / bs.y), bu = u / bs.x + row * 0.5;\n      float kS = 1.0 - smoothstep(0.30, 0.85, max(wv / bs.y, wu / bs.x));\n      float jn = max(smoothstep(0.84, 1.0, abs(fract(v / bs.y) - 0.5) * 2.0), smoothstep(0.90, 1.0, abs(fract(bu) - 0.5) * 2.0));\n      g = (1.0 + (kd \u003c 3.5 ? -0.32 : 0.22) * jn * kS) * (1.0 + 0.18 * (h3(vec3(floor(bu), row, vSeed)) - 0.5) * kS);\n    } else {\n      float kc = 1.0 - smoothstep(0.30, 0.85, wu / 0.076);\n      g = 1.0 + 0.14 * cos(u / 0.076 * 6.2832) * kc;\n    }\n    c *= mix(1.0, g, wall);\n    float roofK = step(0.5, vRib) * smoothstep(0.15, 0.4, abs(nl.y));\n    float kR = 1.0 - smoothstep(0.30, 0.85, (uFac.w > 0.5 ? wu / 0.076 : wv / 0.2));\n    c *= 1.0 - roofK * kR * (uFac.w > 0.5 ? 0.12 * (0.5 + 0.5 * cos(u / 0.076 * 6.2832)) : 0.26 * smoothstep(0.72, 1.0, fract(v / 0.2)));\n    vec3 toC = cameraPosition - vWp; vec2 tc = normalize(toC.xz + vec2(1e-4, 0.0));\n    float facing = dot(normalize(vNrm.xz + vec2(1e-4, 0.0)), tc);\n    float halfD = uFac2.x * 0.5;\n    float onDoor = mix(step(0.55, facing) * step(abs(u), halfD), step(cos(min(halfD / max(rad, 0.5), 1.4)), facing), rnd);\n    float door = onDoor * step(v, uFac2.y) * step(0.0, v) * step(0.01, uFac2.x) * wall;\n    float cu = u / uFac.z, cv = (v - 0.9) / 2.9;\n    vec2 wc = vec2(floor(cu + 0.5), floor(cv));\n    vec2 wf = vec2(fract(cu + 0.5) - 0.5, fract(cv));\n    float has = step(h3(vec3(wc, vSeed + floor(nl.x * 2.0 + nl.z * 3.0 + 7.0))), uFac.y) * step(0.0, cv) * (1.0 - onDoor * step(v, uFac2.y + 0.6));\n    float hw = 0.46 / uFac.z, ex = wu / uFac.z, ey = wv / 2.9;\n    float inner = (1.0 - smoothstep(hw - ex, hw + ex, abs(wf.x))) * smoothstep(0.10 - ey, 0.10 + ey, wf.y) * (1.0 - smoothstep(0.52 - ey, 0.52 + ey, wf.y));\n    float outer = (1.0 - smoothstep(hw + 0.07 / uFac.z - ex, hw + 0.07 / uFac.z + ex, abs(wf.x))) * smoothstep(0.075 - ey, 0.075 + ey, wf.y) * (1.0 - smoothstep(0.545 - ey, 0.545 + ey, wf.y));\n    float kW = 1.0 - smoothstep(0.30, 0.85, max(wu, wv) * 2.5);\n    vec3 glass = mix(vec3(0.004, 0.005, 0.006) + vHaze * 0.35 * pow(1.0 - abs(dot(normalize(vNrm), normalize(toC))), 2.0), vHaze, vFogF);\n    vec3 frameC = mix(length(litC) * vec3(0.55, 0.54, 0.51), vHaze, vFogF * 0.5);\n    c = mix(c, frameC, (outer - inner) * has * wall * kW);\n    c = mix(c, glass, inner * has * wall * kW);\n    c *= 1.0 - wall * (1.0 - kW) * uFac.y * 0.14;\n    c = mix(c, c * vec3(0.16, 0.13, 0.10), door * kW);\n    c *= 1.0 - 0.18 * wall * (1.0 - smoothstep(0.0, 0.7, v));\n  } else if (uGrain > 2.5) {\n    vec3 q = vLocal * vec3(7.0, 9.0, 9.0) + vSeed * 3.1;\n    float w = max(fwidth(q.x), max(fwidth(q.y), fwidth(q.z)));\n    float k1 = 1.0 - smoothstep(0.30, 0.85, w), k2 = 1.0 - smoothstep(0.30, 0.85, w * 2.8);\n    float leaf = mix(0.5, vn3(q), k1) * 0.6 + mix(0.5, vn3(q * 2.8 + 5.3), k2) * 0.4;\n    c *= 0.58 + 0.80 * leaf;\n    c = mix(c, c * uBody2 / max(uBody, vec3(0.02)), smoothstep(0.62, 0.92, leaf) * 0.45 * k1);\n  } else if (uGrain > 1.5) {\n    vec3 q = vLocal + vSeed;\n    float w = max(fwidth(vLocal.x), fwidth(vLocal.z));\n    float k9 = 1.0 - smoothstep(0.30, 0.85, w * 9.0);\n    float k31 = 1.0 - smoothstep(0.30, 0.85, w * 31.0);\n    float kSeam = 1.0 - smoothstep(0.30, 0.85, w * 20.0);\n    float m1 = h3(floor(q * 3.2)), m2 = h3(floor(q * 9.0)), m3 = h3(floor(q * 31.0));\n    float mottle = m1 * 0.55 + mix(0.5, m2, k9) * 0.45;\n    vec3 ratio = uBody2 / max(uBody, vec3(0.02));\n#ifndef SCAN\n    c = mix(c, c * ratio, mottle);\n    c *= 1.0 + 0.28 * (m3 - 0.5) * k31;\n    vec2 cp = vLocal.xz * 13.0 + vLocal.y * 4.2;\n    vec2 cell = floor(cp);\n    float d1 = 8.0, d2 = 8.0;\n    for (int oy = -1; oy \u003c= 1; oy++) for (int ox = -1; ox \u003c= 1; ox++) {\n      vec2 g2 = cell + vec2(float(ox), float(oy));\n      vec2 jit = vec2(h3(vec3(g2, 3.1)), h3(vec3(g2, 7.7)));\n      float dd = length(g2 + jit - cp);\n      if (dd \u003c d1) { d2 = d1; d1 = dd; } else if (dd \u003c d2) { d2 = dd; }\n    }\n    float crack = 1.0 - smoothstep(0.02, 0.14, d2 - d1);\n    c *= 1.0 - 0.30 * crack * kSeam;\n    c *= 1.0 + 0.12 * (h3(vec3(cell, 1.7)) - 0.5) * kSeam;\n#endif\n    float upFace = smoothstep(0.35, 0.8, vNrm.y);\n    float lf = vn3(q * 3.4) * 0.66 + mix(0.5, vn3(q * 9.0), k9) * 0.34;\n    if (uVarn > 0.5) {\n      float bv = (vMet.y + 0.12 * sin(vMet.x * 1.3 + vSeed) + 0.06 * sin(vMet.z * 2.1)) / 0.24;\n      float kBd = 1.0 - smoothstep(0.30, 0.85, fwidth(bv));\n      c *= 1.0 + (0.16 * (h3(vec3(floor(bv), vSeed, 5.0)) - 0.5) - 0.22 * smoothstep(0.80, 1.0, abs(fract(bv) - 0.5) * 2.0)) * kBd;\n      float vm = smoothstep(0.42, 0.66, lf + 0.25 * vn3(vec3(vLocal.xz * 1.5, vLocal.y * 9.0) + vSeed)) * smoothstep(0.08, 0.45, vMet.y);\n      c = mix(c, vec3(0.035, 0.022, 0.015) * (0.5 + 0.9 * length(litC) / max(length(uBody), 0.05)), vm * 0.55);\n    } else {\n    float lich = smoothstep(0.54, 0.78, lf);\n    c = mix(c, mix(vec3(dot(uLichen, vec3(0.333))), uLichen, 0.6) * (0.4 + 0.6 * length(litC) / max(length(uBody), 0.05)), lich * upFace * LICHEN);\n    }\n  } else if (uGrain > 0.5) {\n    float wander = (vn3(vec3(vRib * 4.0, vUp * 9.0, vSeed)) - 0.5) * 1.6;\n    float u = vRib * uBarkN + wander + vSeed * 2.6;\n    float kB = bandLimit(u, 1.0);\n    float ridge = abs(fract(u) - 0.5) * 2.0;\n    float deep = vn3(vec3(floor(u) * 1.7, vUp * 4.0, 11.0));\n    c *= 1.0 - (0.16 + 0.34 * deep) * smoothstep(0.34, 1.0, ridge) * kB;\n    float plate = h3(vec3(floor(u), floor(vUp * uBarkPlate * 4.0 + vSeed), 1.0));\n    c *= 1.0 + 0.22 * (plate - 0.5) * min(kB, bandLimit(vUp, uBarkPlate * 4.0));\n    float gn = h3(vec3(floor(u * 3.0), floor(vUp * 70.0), 3.0));\n    c *= 1.0 + 0.14 * (gn - 0.5) * bandLimit(vUp, 70.0);\n  }\n  if (uGrain > 1.5) {\n    float lies = smoothstep(0.24, 0.5, uSnow) * smoothstep(0.42, 0.72, Nw.y + 0.25 * (vn3(vWp * 3.1) - 0.5));\n    c = mix(c, mix(uSnowCol * 0.82 * (vCol / max(uBody, vec3(0.02)) + uSunCol * diff * sh), vHaze, vFogF), lies);\n  }\n  gl_FragColor = vec4(c, 1.0);\n  gl_FragColor.rgb = tone(gl_FragColor.rgb);\n}",
+  "solid.frag": "#include \"tone.glsl\"\nuniform vec3 uSpine, uTipCol, uBody2, uLichen, uBody; uniform float uRib, uNodes, uGrain, uRibN, uSpines, uTipMix, uBarkN, uBarkPlate, uTwoTone, uVarn;\nuniform vec3 uSunDir, uSunCol, uSnowCol; uniform float uSnow, uShadow, uTime, uLift, uThin;\n#include \"common.glsl\"\nfloat bandLimit(float x, float freq){ float w = fwidth(x) * freq; return 1.0 - smoothstep(0.30, 0.85, w); }\nvarying vec3 vCol; varying float vRib; varying float vUp; varying float vSeed; varying vec3 vLocal; varying vec3 vNrm;\nvarying vec3 vWp; varying vec3 vHaze; varying float vFogF; varying vec3 vMet; varying vec3 vNl; varying vec2 vToCam;\nuniform vec4 uFac; uniform vec3 uFac2;\n#ifdef SCAN\n#define LICHEN 0.18\n#include \"scan.glsl\"\nuniform sampler2D uScan, uScanN; uniform vec2 uScanM;\n#else\n#define LICHEN 0.45\n#endif\nfloat h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat vn3(vec3 p){\n  vec3 i = floor(p), f = fract(p);\n  f = f * f * (3.0 - 2.0 * f);\n  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),\n             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);\n}\nvoid main(){\n  vec3 Nw = normalize(vNrm); float hollow = 1.0; vec3 det = vec3(1.0);\n#ifdef SCAN\n  {\n    vec3 bent;\n    det = scanTri(uScan, uScanN, vMet * uScanM.x + vSeed * 0.37, normalize(vNl), uScanM.y, bent, hollow);\n    det = mix(vec3(dot(det, vec3(0.333))), det, 0.45);\n    float rc = cos(vSeed), rs = sin(vSeed);\n    Nw = normalize(vec3(bent.x * rc - bent.z * rs, bent.y, bent.x * rs + bent.z * rc));\n    hollow *= 1.0 + 0.45 * (Nw.y - normalize(vNrm).y);\n  }\n#endif\n  float diff = max(dot(Nw, normalize(uSunDir)), 0.0);\n  float sh = mix(1.0 - uShadow, 1.0, cloudShade(vWp.xz, uTime)) * mix(0.03, 1.0, bakedSun(vWp, uLift));\n  vec3 c = (vCol * hollow + uBody * uSunCol * diff * 1.15 * sh * (1.0 - 0.25 * uWet)) * det;\n  vec3 litC = c;\n  float litK = length(litC) / max(length(uBody), 0.05);\n  if (uTwoTone > 0.5) c *= mix(vec3(1.0), uBody2 / max(uBody, vec3(0.02)), step(0.5, vRib));\n  if (uThin > 0.0) c *= mix(uBody2 / max(uBody, vec3(0.02)), vec3(1.0), clamp(uThin / max(fwidth(vWp.z), 1e-4), 0.0, 1.0));\n  float rr = vRib * 6.2832 * uRibN;\n  float kRib = bandLimit(vRib, uRibN);\n  if (uRib > 0.01) c *= 1.0 + 0.16 * uRib * cos(rr) * kRib;\n  if (uSpines > 0.01) {\n    float kSpine = min(kRib, bandLimit(vUp, 26.0 * uSpines));\n    float crest = uRib > 0.01 ? smoothstep(0.55, 1.0, abs(cos(rr))) : smoothstep(0.7, 1.0, fract(sin(floor(vRib * 40.0) * 7.1 + vSeed) * 43758.5));\n    float ribIdx = floor(vRib * uRibN + 0.5);\n    float stepUp = fract(vUp * 26.0 * uSpines + vSeed * 0.62 + fract(sin(ribIdx * 12.9 + vSeed) * 4375.5));\n    float areole = smoothstep(0.32, 0.5, stepUp) * smoothstep(0.68, 0.5, stepUp);\n    float amt = clamp(crest * areole * 0.70 * uSpines, 0.0, 0.85);\n    c = mix(c, uSpine * 0.55 * litK, mix(0.09 * uSpines, amt, kSpine));\n  }\n  c = mix(c, uTipCol * 0.6 * litK, uTipMix * smoothstep(0.72, 1.0, vUp));\n  if (uNodes > 0.5) {\n    float seg = fract(vUp * 7.0 + vSeed * 0.3);\n    c *= 0.78 + 0.22 * smoothstep(0.02, 0.13, seg);\n    c *= 1.0 + 0.10 * cos(vRib * 25.13) * bandLimit(vRib, 4.0);\n  }\n  if (uGrain > 3.5) {\n    vec3 m = vMet, nl = normalize(vNl);\n    float wall = (1.0 - step(0.5, vRib)) * (1.0 - smoothstep(0.35, 0.6, abs(nl.y)));\n    float rnd = uFac2.z;\n    float rad = length(m.xz);\n    float u = abs(nl.x) > abs(nl.z) ? m.z : m.x;\n    if (rnd > 0.5) u = atan(dot(m.xz, vec2(-vToCam.y, vToCam.x)), dot(m.xz, vToCam) + 1e-5) * rad;\n    float v = m.y;\n    float wu = fwidth(u), wv = fwidth(v);\n    float kd = uFac.x, g = 1.0;\n    if (kd \u003c 0.5) {\n      float bu = u / 0.22, kb = 1.0 - smoothstep(0.30, 0.85, wu / 0.22);\n      g = (1.0 - 0.32 * smoothstep(0.84, 1.0, abs(fract(bu) - 0.5) * 2.0) * kb) * (1.0 + 0.12 * (h3(vec3(floor(bu), vSeed, 2.0)) - 0.5) * kb);\n    } else if (kd \u003c 1.5) {\n      float bv = v / 0.27, kl = 1.0 - smoothstep(0.30, 0.85, wv / 0.27);\n      g = mix(0.86, 0.60 + 0.48 * sin(fract(bv) * 3.1416), kl) * (1.0 + 0.10 * (h3(vec3(floor(bv), vSeed, 4.0)) - 0.5) * kl);\n    } else if (kd \u003c 2.5) {\n      g = 0.92 + 0.16 * vn3(m * 0.8 + vSeed);\n    } else if (kd \u003c 4.5) {\n      vec2 bs = kd \u003c 3.5 ? vec2(0.55, 0.32) : vec2(0.23, 0.075);\n      float row = floor(v / bs.y), bu = u / bs.x + row * 0.5;\n      float kS = 1.0 - smoothstep(0.30, 0.85, max(wv / bs.y, wu / bs.x));\n      float jn = max(smoothstep(0.84, 1.0, abs(fract(v / bs.y) - 0.5) * 2.0), smoothstep(0.90, 1.0, abs(fract(bu) - 0.5) * 2.0));\n      g = (1.0 + (kd \u003c 3.5 ? -0.32 : 0.22) * jn * kS) * (1.0 + 0.18 * (h3(vec3(floor(bu), row, vSeed)) - 0.5) * kS);\n    } else {\n      float kc = 1.0 - smoothstep(0.30, 0.85, wu / 0.076);\n      g = 1.0 + 0.14 * cos(u / 0.076 * 6.2832) * kc;\n    }\n    c *= mix(1.0, g, wall);\n    float roofK = step(0.5, vRib) * smoothstep(0.15, 0.4, abs(nl.y));\n    float kR = 1.0 - smoothstep(0.30, 0.85, (uFac.w > 0.5 ? wu / 0.076 : wv / 0.2));\n    c *= 1.0 - roofK * kR * (uFac.w > 0.5 ? 0.12 * (0.5 + 0.5 * cos(u / 0.076 * 6.2832)) : 0.26 * smoothstep(0.72, 1.0, fract(v / 0.2)));\n    vec3 toC = cameraPosition - vWp; vec2 tc = normalize(toC.xz + vec2(1e-4, 0.0));\n    float facing = dot(normalize(vNrm.xz + vec2(1e-4, 0.0)), tc);\n    float halfD = uFac2.x * 0.5;\n    float onDoor = mix(step(0.55, facing) * step(abs(u), halfD), step(cos(min(halfD / max(rad, 0.5), 1.4)), facing), rnd);\n    float door = onDoor * step(v, uFac2.y) * step(0.0, v) * step(0.01, uFac2.x) * wall;\n    float cu = u / uFac.z, cv = (v - 0.9) / 2.9;\n    vec2 wc = vec2(floor(cu + 0.5), floor(cv));\n    vec2 wf = vec2(fract(cu + 0.5) - 0.5, fract(cv));\n    float has = step(h3(vec3(wc, vSeed + floor(nl.x * 2.0 + nl.z * 3.0 + 7.0))), uFac.y) * step(0.0, cv) * (1.0 - onDoor * step(v, uFac2.y + 0.6));\n    float hw = 0.46 / uFac.z, ex = wu / uFac.z, ey = wv / 2.9;\n    float inner = (1.0 - smoothstep(hw - ex, hw + ex, abs(wf.x))) * smoothstep(0.10 - ey, 0.10 + ey, wf.y) * (1.0 - smoothstep(0.52 - ey, 0.52 + ey, wf.y));\n    float outer = (1.0 - smoothstep(hw + 0.07 / uFac.z - ex, hw + 0.07 / uFac.z + ex, abs(wf.x))) * smoothstep(0.075 - ey, 0.075 + ey, wf.y) * (1.0 - smoothstep(0.545 - ey, 0.545 + ey, wf.y));\n    float kW = 1.0 - smoothstep(0.30, 0.85, max(wu, wv) * 2.5);\n    vec3 glass = vec3(0.004, 0.005, 0.006) + vHaze * 0.35 * pow(1.0 - abs(dot(normalize(vNrm), normalize(toC))), 2.0);\n    vec3 frameC = length(litC) * vec3(0.55, 0.54, 0.51);\n    c = mix(c, frameC, (outer - inner) * has * wall * kW);\n    c = mix(c, glass, inner * has * wall * kW);\n    c *= 1.0 - wall * (1.0 - kW) * uFac.y * 0.14;\n    c = mix(c, c * vec3(0.16, 0.13, 0.10), door * kW);\n    c *= 1.0 - 0.18 * wall * (1.0 - smoothstep(0.0, 0.7, v));\n  } else if (uGrain > 2.5) {\n    vec3 q = vLocal * vec3(7.0, 9.0, 9.0) + vSeed * 3.1;\n    float w = max(fwidth(q.x), max(fwidth(q.y), fwidth(q.z)));\n    float k1 = 1.0 - smoothstep(0.30, 0.85, w), k2 = 1.0 - smoothstep(0.30, 0.85, w * 2.8);\n    float leaf = mix(0.5, vn3(q), k1) * 0.6 + mix(0.5, vn3(q * 2.8 + 5.3), k2) * 0.4;\n    c *= 0.58 + 0.80 * leaf;\n    c = mix(c, c * uBody2 / max(uBody, vec3(0.02)), smoothstep(0.62, 0.92, leaf) * 0.45 * k1);\n  } else if (uGrain > 1.5) {\n    vec3 q = vLocal + vSeed;\n    float w = max(fwidth(vLocal.x), fwidth(vLocal.z));\n    float k9 = 1.0 - smoothstep(0.30, 0.85, w * 9.0);\n    float k31 = 1.0 - smoothstep(0.30, 0.85, w * 31.0);\n    float kSeam = 1.0 - smoothstep(0.30, 0.85, w * 20.0);\n    float m1 = h3(floor(q * 3.2)), m2 = h3(floor(q * 9.0)), m3 = h3(floor(q * 31.0));\n    float mottle = m1 * 0.55 + mix(0.5, m2, k9) * 0.45;\n    vec3 ratio = uBody2 / max(uBody, vec3(0.02));\n#ifndef SCAN\n    c = mix(c, c * ratio, mottle);\n    c *= 1.0 + 0.28 * (m3 - 0.5) * k31;\n    vec2 cp = vLocal.xz * 13.0 + vLocal.y * 4.2;\n    vec2 cell = floor(cp);\n    float d1 = 8.0, d2 = 8.0;\n    for (int oy = -1; oy \u003c= 1; oy++) for (int ox = -1; ox \u003c= 1; ox++) {\n      vec2 g2 = cell + vec2(float(ox), float(oy));\n      vec2 jit = vec2(h3(vec3(g2, 3.1)), h3(vec3(g2, 7.7)));\n      float dd = length(g2 + jit - cp);\n      if (dd \u003c d1) { d2 = d1; d1 = dd; } else if (dd \u003c d2) { d2 = dd; }\n    }\n    float crack = 1.0 - smoothstep(0.02, 0.14, d2 - d1);\n    c *= 1.0 - 0.30 * crack * kSeam;\n    c *= 1.0 + 0.12 * (h3(vec3(cell, 1.7)) - 0.5) * kSeam;\n#endif\n    float upFace = smoothstep(0.35, 0.8, vNrm.y);\n    float lf = vn3(q * 3.4) * 0.66 + mix(0.5, vn3(q * 9.0), k9) * 0.34;\n    if (uVarn > 0.5) {\n      float bv = (vMet.y + 0.12 * sin(vMet.x * 1.3 + vSeed) + 0.06 * sin(vMet.z * 2.1)) / 0.24;\n      float kBd = 1.0 - smoothstep(0.30, 0.85, fwidth(bv));\n      c *= 1.0 + (0.16 * (h3(vec3(floor(bv), vSeed, 5.0)) - 0.5) - 0.22 * smoothstep(0.80, 1.0, abs(fract(bv) - 0.5) * 2.0)) * kBd;\n      float vm = smoothstep(0.42, 0.66, lf + 0.25 * vn3(vec3(vLocal.xz * 1.5, vLocal.y * 9.0) + vSeed)) * smoothstep(0.08, 0.45, vMet.y);\n      c = mix(c, vec3(0.035, 0.022, 0.015) * 1.2 * litK, vm * 0.55);\n    } else {\n    float lich = smoothstep(0.54, 0.78, lf);\n    c = mix(c, mix(vec3(dot(uLichen, vec3(0.333))), uLichen, 0.6) * 0.85 * litK, lich * upFace * LICHEN);\n    }\n  } else if (uGrain > 0.5) {\n    float wander = (vn3(vec3(vRib * 4.0, vUp * 9.0, vSeed)) - 0.5) * 1.6;\n    float u = vRib * uBarkN + wander + vSeed * 2.6;\n    float kB = bandLimit(u, 1.0);\n    float ridge = abs(fract(u) - 0.5) * 2.0;\n    float deep = vn3(vec3(floor(u) * 1.7, vUp * 4.0, 11.0));\n    c *= 1.0 - (0.16 + 0.34 * deep) * smoothstep(0.34, 1.0, ridge) * kB;\n    float plate = h3(vec3(floor(u), floor(vUp * uBarkPlate * 4.0 + vSeed), 1.0));\n    c *= 1.0 + 0.22 * (plate - 0.5) * min(kB, bandLimit(vUp, uBarkPlate * 4.0));\n    float gn = h3(vec3(floor(u * 3.0), floor(vUp * 70.0), 3.0));\n    c *= 1.0 + 0.14 * (gn - 0.5) * bandLimit(vUp, 70.0);\n  }\n  if (uGrain > 1.5) {\n    float lies = smoothstep(0.24, 0.5, uSnow) * smoothstep(0.42, 0.72, Nw.y + 0.25 * (vn3(vWp * 3.1) - 0.5));\n    c = mix(c, uSnowCol * 0.82 * (vCol / max(uBody, vec3(0.02)) + uSunCol * diff * sh), lies);\n  }\n  gl_FragColor = vec4(mix(c, vHaze, vFogF), 1.0);\n  gl_FragColor.rgb = tone(gl_FragColor.rgb);\n}",
   "solid.vert": "attribute vec3 iPos; attribute vec4 iAttr; attribute float rib;\nuniform float uTime, uFogDensity, uShadow, uSpin, uAoH, uLift;\nuniform vec3 uSunDir, uSunCol, uAmbCol, uBody, uFogCol;\nvarying vec3 vCol; varying float vRib; varying float vUp; varying float vSeed; varying vec3 vLocal; varying vec3 vNrm;\nvarying vec3 vWp; varying vec3 vHaze; varying float vFogF; varying vec3 vMet; varying vec3 vNl; varying vec2 vToCam;\n#include \"common.glsl\"\nvoid main(){\n  float sc = iAttr.x, rot = iAttr.y;\n  float c = cos(rot), s = sin(rot);\n  vec3 lp = position * vec3(sc, sc * iAttr.z, sc * iAttr.w);\n  float hM = lp.y;\n  vec3 nl = normal;\n  if (uSpin != 0.0) {\n    float sa = uSpin * uTime, cs = cos(sa), ss = sin(sa);\n    lp.xy = vec2(lp.x * cs - lp.y * ss, lp.x * ss + lp.y * cs);\n    nl.xy = vec2(nl.x * cs - nl.y * ss, nl.x * ss + nl.y * cs);\n  }\n  vec3 wp = iPos + vec3(lp.x * c - lp.z * s, lp.y, lp.x * s + lp.z * c);\n  vec3 n = normalize(vec3(nl.x * c - nl.z * s, nl.y, nl.x * s + nl.z * c));\n  vec2 bk = bakedRG(wp.xz);\n  float ao = (uSpin != 0.0 || uAoH \u003c= 0.0) ? 1.0 : mix(0.55, 1.0, smoothstep(0.0, uAoH, hM));\n  vCol = uBody * hemi(n, uAmbCol * 1.1) * ao * mix(1.0, bk.y, 0.6 * (1.0 - uLift));\n  vCol *= 1.0 - 0.25 * uWet;\n  vRib = rib; vUp = position.y; vSeed = iAttr.y; vLocal = position; vNrm = n; vWp = wp; vMet = lp; vNl = nl;\n  vec2 tc = cameraPosition.xz - iPos.xz;\n  vToCam = normalize(vec2(tc.x * c + tc.y * s, tc.y * c - tc.x * s) + vec2(1e-5, 0.0));\n  vec4 mv = modelViewMatrix * vec4(wp, 1.0);\n  float fH = fogAmtH(-mv.z, uFogDensity, wp.y);\n  vFogF = fH; vHaze = hazeAt(uFogCol, normalize(wp - cameraPosition), uSunDir, uSunCol, fH);\n  gl_Position = projectionMatrix * mv;\n}",
   "sprite.frag.glsl": "vec3 spriteLight(vec2 q, vec4 crown, float flip, vec3 right, vec3 toCam, float alpha, vec3 amb, float sh){\n  vec2 e = (q - vec2(mix(crown.x, 1.0 - crown.x, flip), crown.y)) / crown.zw;\n  float r = length(e);\n  e /= max(r, 1.0);\n  vec3 N = normalize(right * e.x + vec3(0.0, e.y, 0.0) + toCam * (sqrt(max(1.0 - dot(e, e), 0.0)) + 0.2));\n  vec3 L = normalize(uSunDir);\n  float wrap = max((dot(N, L) + 0.45) / 1.45, 0.0);\n  float thin = clamp(smoothstep(0.6, 1.15, r) + (1.0 - smoothstep(0.4, 0.9, alpha)), 0.0, 1.0);\n  float trans = pow(max(dot(-toCam, L), 0.0), 2.0) * (0.2 + 0.8 * thin) * 0.6;\n  float under = mix(0.55, 1.0, smoothstep(-1.0, 0.3, e.y));\n  return hemi(N, amb) * under + uSunCol * (wrap * 1.0 * mix(0.7, 1.0, under) + trans) * sh;\n}",
   "sprite.vert.glsl": "vec2 spriteUv(vec2 q, float seed, out float flip, out vec3 jit){\n  float v = floor(fract(seed * 7.31) * 4.0);\n  flip = step(0.5, fract(seed * 3.17));\n  float h = fract(seed * 13.7) * 2.0 - 1.0, val = fract(seed * 29.3) * 2.0 - 1.0;\n  jit = (1.0 + 0.08 * val) * vec3(1.0 + 0.05 * h, 1.0, 1.0 - 0.06 * h);\n  vec2 u = vec2(mix(q.x, 1.0 - q.x, flip), q.y) * 0.992 + 0.004;\n  return (u + vec2(mod(v, 2.0), 1.0 - floor(v * 0.5))) * 0.5;\n}",
@@ -841,7 +841,7 @@ var BIOMES = {
     label: 'orchard', w: 9, terrain: 'slope', palettes: GROVE_PALETTES,
     cover: 24000, coverH: [0.14, 0.34], coverChance: 0.9, coverVar: [0.5, 1.0],
     flowers: false, rows: true, coverRows: false,
-    props: [{ kind: 'olive', count: [150, 340], size: [3.8, 7.5], r: [7, 130], rows: true, rowMul: 1 },
+    props: [{ kind: 'olive', count: [150, 340], size: [3.8, 7.5], r: [7, 130], rows: true, rowMul: 3 },
             { kind: 'rock', count: [0, 10], size: [0.3, 1.2], r: [10, 80] }],
     haze: [1.05, 1.0, 0.92],
     weather: { clear: 34, fair: 26, breezy: 10, overcast: 8, mist: 8, drizzle: 7, rainstorm: 7 }
@@ -1126,6 +1126,7 @@ function isSceneCode(str) { return /^[0-9a-f]{16,}-[0-9a-f]{8}$/i.test(String(st
 function applyScene(code) {
   var d = decodeScene(code);
   if (!d || switching) return false;
+  endTrial();
   App.qAuto = d.qAuto; App.qTier = d.qTier; App.qChanges = d.qAuto ? 0 : 99;
   App.clearPanes = d.panes;
   App.pendingT = d.t;
@@ -1617,7 +1618,7 @@ function buildParams(seedStr, nonce) {
     var sp = propList[pi];
     P.props.push({
       kind: sp.kind, count: R.int(sp.count[0], sp.count[1]),
-      size: sp.size, r: sp.r, seed: R.int(1, 99999)
+      size: sp.size, r: sp.r, rows: sp.rows, rowMul: sp.rowMul, seed: R.int(1, 99999)
     });
   }
   /* A sand sea grows almost nothing: no cacti, no brittlebush, a few
@@ -2954,7 +2955,7 @@ function buildWorld(seed) {
      rained lately is the place's weather and stays. */
   App.t = App.pendingT != null ? App.pendingT : RNG(P.base + '/clock' + (P.nonce ? '/' + P.nonce : '')).range(0, 500);
   App.pendingT = null;
-  App._wxT = null;
+  App._wxT = App.codeTick = App.urlTick = null;
   App.elapsed = App.keepElapsed || 0; App.keepElapsed = 0;
   App.nextFlash = null; App.flash = 0; App.flashAgain = null;
   var WS = RNG(P.base + '/wet');
@@ -2971,6 +2972,7 @@ function buildWorld(seed) {
   layout();
   updateHUD(P);
   updateWeather(App.t);
+  if (App.quality > 0) thinOut();
 }
 
 function start() {
@@ -3024,9 +3026,11 @@ function start() {
   App.qAuto = Prefs.get('qAuto', true);
   var found = Prefs.get('qFound', null) || [guessTier(renderer.getContext()), topTier(), 0];
   App.qCap = Date.now() - found[2] < 6048e5 ? clamp(found[1], 0, topTier()) : topTier();
+  if (found[3]) saveFound(found[0], App.qCap = found[0]);      /* the page went down trying the next tier up */
+  window.addEventListener('pagehide', function () { if (App.qTrial) saveFound(App.qTier - 1, App.qCap); });
   App.qTier = clamp(App.qAuto ? found[0] : Prefs.get('qTier', found[0]), 0, QUALITY.length - 1);
   App.qChanges = 0;
-  App.qSettle = App.qGood = App.gaveBack = App.gov = 0;
+  App.qSettle = App.qGood = App.qBad = App.gaveBack = App.gov = 0;
   App.qTrial = false;
   App.qWait = 6;
   App.pointer = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -3037,7 +3041,7 @@ function start() {
       App.pointer.tx = (e.clientX / window.innerWidth - 0.5) * 2;
       App.pointer.ty = (e.clientY / window.innerHeight - 0.5) * 2;
     }
-    wake();
+    if (App.wired) wake();      /* no bar until its buttons work */
   }, { passive: true });
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) App.clock.getDelta();
@@ -3059,6 +3063,8 @@ function start() {
 /* the controls read the place they act on, so they are joined up once there is one */
 function wireUp() {
   bindUI();
+  syncPicks();                /* the menus have their entries only now */
+  App.wired = true;
   document.getElementById('hud').classList.toggle('notools', !App.showTools);
   document.getElementById('bTools').setAttribute('aria-expanded', App.showTools ? 'true' : 'false');
 
@@ -5572,7 +5578,7 @@ function plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, o) {
       uSnow: U.uSnow, uCamPos: U.uCamPos, uSway: { value: o.sway }, uFar: { value: new THREE.Vector2(o.far ? o.far[0] : 0, o.far ? o.far[1] : 1) },
       uMap: { value: M.map }, uLit: { value: M.lit }, uLit2: { value: M.lit2 },
       uTexel: { value: new THREE.Vector2(img.naturalWidth || img.width, img.naturalHeight || img.height) },
-      uLeafK: { value: o.k }, uLeafL: { value: lum(M.sheet.leaf) },
+      uLeafK: { value: lum(M.sheet.leaf) > 0.004 ? o.k : 0 }, uLeafL: { value: lum(M.sheet.leaf) },
       uPetal: { value: new THREE.Color(o.petal || '#ffffff') }, uPetalL: { value: o.petal ? lum(M.sheet.petal[o.tile]) : 1 }
     },
     extensions: { derivatives: true },
@@ -7496,7 +7502,7 @@ function buildTerraceWall(scene, P, U, H) {
   }
   if (!items.length) return;
   instanceSolid(scene, boundaryStone(WR), items,
-    solidMat(U, WR.pick(['#8b8578', '#7d7a70', '#948d7e', '#8a7f6e']), { rib: 0, grain: 2, spines: 0, body2: '#9a9488', lichen: '#9aa15a', scan: 'crag' }));
+    solidMat(U, WR.pick(['#8b8578', '#7d7a70', '#948d7e', '#8a7f6e']), { rib: 0, grain: 2, spines: 0, body2: '#9a9488', lichen: '#9aa15a', scan: groundScans(P).rock }));
 }
 
 function boundaryBillboards(scene, P, R, U, H, items, kind) {
@@ -8573,7 +8579,7 @@ function buildProps(scene, P, R, U, H) {
       continue;
     }
     var items = [];
-    var guard = 0;
+    var guard = 0, planted = {};
     var lineR = spec.line ? R.range(spec.r[0], spec.r[1]) : 0;
     var grow = SCATTER[spec.kind];
     if (spec.preset) {
@@ -8591,9 +8597,15 @@ function buildProps(scene, P, R, U, H) {
         if (spec.rows && P.rowSpacing) {
           var A3 = P.rowAngle, sp3 = P.rowSpacing * (spec.rowMul || 1);
           var pp3 = x * Math.cos(A3) + z * Math.sin(A3);
-          var sn3 = Math.round(pp3 / sp3) * sp3;
-          x += (sn3 - pp3) * Math.cos(A3);
-          z += (sn3 - pp3) * Math.sin(A3);
+          /* a tree at each crossing of a square grid, a little off true */
+          var qq3 = z * Math.cos(A3) - x * Math.sin(A3);
+          var gi = Math.round(pp3 / sp3), gj = Math.round(qq3 / sp3), slot = gi + ',' + gj;
+          if (planted[slot]) continue;
+          var pg = (gi + 0.10 * (ihash(gi, gj, 31) - 0.5)) * sp3, qg = (gj + 0.14 * (ihash(gi, gj, 32) - 0.5)) * sp3;
+          x = pg * Math.cos(A3) - qg * Math.sin(A3);
+          z = pg * Math.sin(A3) + qg * Math.cos(A3);
+          if (z > -spec.r[0] * 0.5 || Math.hypot(x, z) < spec.r[0]) continue;
+          planted[slot] = 1;
         }
         if (!plantable(P, H, x, z, spec.line ? 0 : 0.65)) continue;
         /* pines and broadleaves stop at the snow line */
@@ -10725,7 +10737,7 @@ var Sound = {
     this.layers = [];
     this.surfLow = this.surfHi = this.rustle = null;
     this.buildLayers();
-    this.recordings();
+    if (this.on) this.recordings(); else if (this.rec.length) { this.hush(1); this.recFor = null; }
     if (this.on && this.birdsong) this.scheduleChirp();
   },
 
@@ -10883,6 +10895,8 @@ function loop() {
    is not where the next visit starts. */
 function govern(dt) {
   var t = App.gov += dt;
+  /* the long frames of a place being built say nothing of the machine */
+  if (switching) { App.frameAvg = Math.min(App.frameAvg, 17); App.lastChange = t; App.qSettle = App.qGood = App.qBad = 0; return; }
   App.frameAvg = App.frameAvg * 0.94 + (dt * 1000) * 0.06;
   if (t - App.lastChange > 2.4) {
     if (App.frameAvg > 26 && App.quality < 3) {
@@ -10892,34 +10906,40 @@ function govern(dt) {
       App.quality--; applyQuality(); App.lastChange = App.gaveBack = t;
     }
   }
-  if (!App.qAuto || switching || App.waiting) return;
+  if (!App.qAuto || App.waiting) return;
   App.qSettle += dt;
-  if (App.frameAvg > 19 || App.quality > 0) App.qGood = 0; else App.qGood += dt;
+  if (App.frameAvg > 19 || App.quality > 0) { App.qGood = 0; App.qBad += dt; } else { App.qGood += dt; App.qBad = 0; }
   var tier = App.qTier, slow = App.frameAvg > (App.quality > 2 ? 26 : 30) && App.quality > 1;
   if (App.qTrial && App.qGood > 15) { App.qTrial = false; saveFound(tier, App.qCap); }
-  if (App.qTrial ? App.qSettle > 10 && App.qGood < 2 : App.qSettle > 5 && slow && tier > 0) {
+  if (App.qTrial ? App.qSettle > 6 && App.qBad > 5 : App.qSettle > 5 && slow && tier > 0) {
+    /* 33 ms on the dot is a screen held to 30 a second, by a battery saver
+       perhaps: step down for now, but do not take it for the machine */
+    var held = !App.qTrial && Math.abs(App.frameAvg - 33.35) < 0.7;
     App.qTrial = false;
     App.qCap = tier - 1;
-    saveFound(tier - 1, App.qCap);
+    if (!held) saveFound(tier - 1, App.qCap); else if (Prefs.get('qFound', null)) saveFound(tier, topTier());
     setTier(tier - 1, true);
   } else if (!App.qTrial && App.qChanges < 8 && tier < App.qCap && App.qGood > (App.frameAvg < 11 ? 5 : 14)) {
     App.qChanges++;
-    saveFound(tier, tier);
+    saveFound(tier, App.qCap, true);      /* closed again on leaving; if not, it crashed */
     setTier(tier + 1, true);
     App.qTrial = true;
   }
 }
-function saveFound(tier, cap) { Prefs.set('qFound', [tier, cap, Date.now()]); }
+function saveFound(tier, cap, trying) { Prefs.set('qFound', [tier, cap, Date.now(), trying ? 1 : 0]); }
+
+/* the reader stepped in, or left: the trial says nothing either way */
+function endTrial() { if (App.qTrial) { App.qTrial = false; saveFound(App.qTier - 1, App.qCap); } }
 
 function setTier(tier, keepAuto) {
   if (switching) return;
+  endTrial();
   var seed = App.P.seed;
   App.qTier = tier;
-  App.qTrial = false;
   if (!keepAuto) App.qAuto = false;
   App.quality = 0;
   App.frameAvg = 16;
-  App.qSettle = App.qGood = App.gaveBack = 0;
+  App.qSettle = App.qGood = App.qBad = App.gaveBack = 0;
   App.pendingT = App.t; App.keepElapsed = App.elapsed;      /* the same place at the same moment */
   updateHUD(App.P);
   transition(null, 320, seed);
@@ -10929,6 +10949,11 @@ function applyQuality() {
   App.renderer.setPixelRatio(qualityRatio());
   App.renderer.setSize(window.innerWidth, window.innerHeight, false);
   setupPost();
+  thinOut();
+}
+
+/* fewer blades, plants and drops, by how much has been shed */
+function thinOut() {
   var mul = [1, 1, 0.72, 0.5][App.quality];
   var soft = lerp(1, 0.6, App.quality / 3);
   var trim = function (mesh, factor) {
@@ -11130,7 +11155,7 @@ function bindUI() {
   var closePaste = function () { paste.hidden = true; wake(); };
   var submitPaste = function () {
     var v = pasteIn.value.trim();
-    var valid = isSceneCode(v) || parseSeed(v).valid;
+    var valid = decodeScene(v) || !isSceneCode(v) && parseSeed(v).valid;
     if (!valid) { pasteMsg.textContent = 'That is not an Ingredients-Seed or a seed. A seed is up to eight hex characters.'; return; }
     closePaste();
     whenFree(function () { if (isSceneCode(v)) applyScene(v); else go(v); });
@@ -11246,7 +11271,8 @@ function bindUI() {
     var cur = App.qAuto ? 0 : App.qTier + 1;
     var next = (cur + 1) % Q_STEPS.length;
     if (next === 0) {
-      App.qAuto = true; App.qChanges = 0; App.qSettle = App.qGood = 0; App.qCap = topTier(); App.qWait = 6;
+      endTrial();
+      App.qAuto = true; App.qChanges = 0; App.qSettle = App.qGood = App.qBad = 0; App.qCap = topTier(); App.qWait = 6;
       Prefs.set('qAuto', true);
       Prefs.set('qFound', null);
       updateHUD(App.P);

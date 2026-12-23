@@ -41,8 +41,11 @@ void main(){
 #endif
   float diff = max(dot(Nw, normalize(uSunDir)), 0.0);
   float sh = mix(1.0 - uShadow, 1.0, cloudShade(vWp.xz, uTime)) * mix(0.03, 1.0, bakedSun(vWp, uLift));
-  vec3 c = mix((vCol * hollow + uBody * uSunCol * diff * 1.15 * sh * (1.0 - 0.25 * uWet)) * det, vHaze, vFogF);
+  /// the haze goes on last, over whatever the surface turned out to be
+  vec3 c = (vCol * hollow + uBody * uSunCol * diff * 1.15 * sh * (1.0 - 0.25 * uWet)) * det;
   vec3 litC = c;
+  /// how much light falls here, for the parts with a colour of their own
+  float litK = length(litC) / max(length(uBody), 0.05);
   /// a roof, a cap, a set of tyres: parts marked as trim take the second
   /// colour, keeping the light already worked out for them
   if (uTwoTone > 0.5) c *= mix(vec3(1.0), uBody2 / max(uBody, vec3(0.02)), step(0.5, vRib));
@@ -64,9 +67,9 @@ void main(){
     /// past the limit the spines average into a slight overall paleness
     /// rather than vanishing or crawling
     float amt = clamp(crest * areole * 0.70 * uSpines, 0.0, 0.85);
-    c = mix(c, uSpine * (0.35 + 0.65 * length(litC)), mix(0.09 * uSpines, amt, kSpine));
+    c = mix(c, uSpine * 0.55 * litK, mix(0.09 * uSpines, amt, kSpine));
   }
-  c = mix(c, uTipCol * (0.4 + 0.6 * length(litC)), uTipMix * smoothstep(0.72, 1.0, vUp));
+  c = mix(c, uTipCol * 0.6 * litK, uTipMix * smoothstep(0.72, 1.0, vUp));
   if (uNodes > 0.5) {
     float seg = fract(vUp * 7.0 + vSeed * 0.3);
     c *= 0.78 + 0.22 * smoothstep(0.02, 0.13, seg);
@@ -126,8 +129,8 @@ void main(){
     float inner = (1.0 - smoothstep(hw - ex, hw + ex, abs(wf.x))) * smoothstep(0.10 - ey, 0.10 + ey, wf.y) * (1.0 - smoothstep(0.52 - ey, 0.52 + ey, wf.y));
     float outer = (1.0 - smoothstep(hw + 0.07 / uFac.z - ex, hw + 0.07 / uFac.z + ex, abs(wf.x))) * smoothstep(0.075 - ey, 0.075 + ey, wf.y) * (1.0 - smoothstep(0.545 - ey, 0.545 + ey, wf.y));
     float kW = 1.0 - smoothstep(0.30, 0.85, max(wu, wv) * 2.5);
-    vec3 glass = mix(vec3(0.004, 0.005, 0.006) + vHaze * 0.35 * pow(1.0 - abs(dot(normalize(vNrm), normalize(toC))), 2.0), vHaze, vFogF);
-    vec3 frameC = mix(length(litC) * vec3(0.55, 0.54, 0.51), vHaze, vFogF * 0.5);
+    vec3 glass = vec3(0.004, 0.005, 0.006) + vHaze * 0.35 * pow(1.0 - abs(dot(normalize(vNrm), normalize(toC))), 2.0);
+    vec3 frameC = length(litC) * vec3(0.55, 0.54, 0.51);
     c = mix(c, frameC, (outer - inner) * has * wall * kW);
     c = mix(c, glass, inner * has * wall * kW);
     c *= 1.0 - wall * (1.0 - kW) * uFac.y * 0.14;
@@ -187,10 +190,10 @@ void main(){
       float kBd = 1.0 - smoothstep(0.30, 0.85, fwidth(bv));
       c *= 1.0 + (0.16 * (h3(vec3(floor(bv), vSeed, 5.0)) - 0.5) - 0.22 * smoothstep(0.80, 1.0, abs(fract(bv) - 0.5) * 2.0)) * kBd;
       float vm = smoothstep(0.42, 0.66, lf + 0.25 * vn3(vec3(vLocal.xz * 1.5, vLocal.y * 9.0) + vSeed)) * smoothstep(0.08, 0.45, vMet.y);
-      c = mix(c, vec3(0.035, 0.022, 0.015) * (0.5 + 0.9 * length(litC) / max(length(uBody), 0.05)), vm * 0.55);
+      c = mix(c, vec3(0.035, 0.022, 0.015) * 1.2 * litK, vm * 0.55);
     } else {
     float lich = smoothstep(0.54, 0.78, lf);
-    c = mix(c, mix(vec3(dot(uLichen, vec3(0.333))), uLichen, 0.6) * (0.4 + 0.6 * length(litC) / max(length(uBody), 0.05)), lich * upFace * LICHEN);
+    c = mix(c, mix(vec3(dot(uLichen, vec3(0.333))), uLichen, 0.6) * 0.85 * litK, lich * upFace * LICHEN);
     }
   } else if (uGrain > 0.5) {
     /// Bark is not a comb. This was a triangle wave at one fixed pitch with
@@ -213,8 +216,8 @@ void main(){
   /// snow lies on what faces the sky: stones, walls, roofs
   if (uGrain > 1.5) {
     float lies = smoothstep(0.24, 0.5, uSnow) * smoothstep(0.42, 0.72, Nw.y + 0.25 * (vn3(vWp * 3.1) - 0.5));
-    c = mix(c, mix(uSnowCol * 0.82 * (vCol / max(uBody, vec3(0.02)) + uSunCol * diff * sh), vHaze, vFogF), lies);
+    c = mix(c, uSnowCol * 0.82 * (vCol / max(uBody, vec3(0.02)) + uSunCol * diff * sh), lies);
   }
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(mix(c, vHaze, vFogF), 1.0);
   gl_FragColor.rgb = tone(gl_FragColor.rgb);
 }

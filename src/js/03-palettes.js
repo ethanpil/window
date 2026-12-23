@@ -317,7 +317,7 @@ var BIOMES = {
     label: 'orchard', w: 9, terrain: 'slope', palettes: GROVE_PALETTES,
     cover: 24000, coverH: [0.14, 0.34], coverChance: 0.9, coverVar: [0.5, 1.0],
     flowers: false, rows: true, coverRows: false,
-    props: [{ kind: 'olive', count: [150, 340], size: [3.8, 7.5], r: [7, 130], rows: true, rowMul: 1 },
+    props: [{ kind: 'olive', count: [150, 340], size: [3.8, 7.5], r: [7, 130], rows: true, rowMul: 3 },
             { kind: 'rock', count: [0, 10], size: [0.3, 1.2], r: [10, 80] }],
     haze: [1.05, 1.0, 0.92],
     weather: { clear: 34, fair: 26, breezy: 10, overcast: 8, mist: 8, drizzle: 7, rainstorm: 7 }

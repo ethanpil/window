@@ -131,6 +131,7 @@ function isSceneCode(str) { return /^[0-9a-f]{16,}-[0-9a-f]{8}$/i.test(String(st
 function applyScene(code) {
   var d = decodeScene(code);
   if (!d || switching) return false;
+  endTrial();
   App.qAuto = d.qAuto; App.qTier = d.qTier; App.qChanges = d.qAuto ? 0 : 99;
   App.clearPanes = d.panes;
   App.pendingT = d.t;
@@ -622,7 +623,7 @@ function buildParams(seedStr, nonce) {
     var sp = propList[pi];
     P.props.push({
       kind: sp.kind, count: R.int(sp.count[0], sp.count[1]),
-      size: sp.size, r: sp.r, seed: R.int(1, 99999)
+      size: sp.size, r: sp.r, rows: sp.rows, rowMul: sp.rowMul, seed: R.int(1, 99999)
     });
   }
   /* A sand sea grows almost nothing: no cacti, no brittlebush, a few

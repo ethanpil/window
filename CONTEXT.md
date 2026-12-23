@@ -29,7 +29,7 @@ one file and never needs `assets/` — but serve the folder
 ```
 src/shell.html      the page; @@STYLE@@ and @@APP@@ lines are filled by the build
 src/style.css       the stylesheet
-src/js/NN-name.js   the script in 36 slices, joined in file-name order inside
+src/js/NN-name.js   the script in 38 slices, joined in file-name order inside
                     one function scope ('use strict'); NN follows the numbered
                     sections of §2, with section 7 split by builder
 src/shaders/        GLSL: one .vert/.frag per material, shared pieces as .glsl
@@ -677,12 +677,13 @@ three draws all opaque objects, then all transparent ones, each list sorted by
 opaque        0  solids, city, grass, props
               1  terrain (after what stands on it, so it is never shaded
                  behind them)
+            890  distance ridges
             900  the sky sphere (last; early-z skips what's covered)
 transparent  −1  water                              4  flyers, cascade, wires
               1  falls                              5  frost on the pane
               2  birds, dust, visitors              6  the glass
               3  smoke, rain, snow                  7  motes, fireflies
-              8  beacons, street and roof lights  890+ distance ridges
+              8  beacons, street and roof lights
 ```
 
 The ridges sit between 2,480 and 2,900 m: beyond the terrain's relief so the two
@@ -695,7 +696,8 @@ the loop, corrects it. Slow frames shed pixels, then instances. Most screens sho
 16.7 ms however fast the machine is, so spare time can only be found by trying:
 quality is given back when frames are steady, and each failed try makes the next
 wait three times longer. In auto the tier climbs the same way, on trial: one that
-cannot run whole is given up and not tried again for a week (`qFound` in `Prefs`).
+cannot run whole is given up and not tried again for a week (`qFound` in `Prefs`:
+tier, limit, when, and whether a trial was under way, so a crash counts as a no).
 
 `qualityRatio` picks drawn pixels per CSS pixel: the tier's own, within a range
 of megapixels, so a phone is sharp at a low tier and a 5K monitor is not slow.
@@ -715,7 +717,7 @@ sound`. Sound is stored "armed" and starts on the first gesture.
 
 **Quality tiers** in auto step up or down at most 8 times per session (§4b).
 
-**Auto-refresh** counts only visible time, then calls `go(randomSeed())`.
+**Auto-refresh** counts only visible time, then calls `go(nextSeed())`.
 
 **Live clock** maps local time to a solar elevation and picks the matching preset.
 `noNight` forces daylight.
@@ -765,10 +767,10 @@ The sky sphere has radius 3000.
 
 ### Quality tiers
 
-| tier | grid | texture | supersample | post |
+| tier | grid | drawn texture | supersample | post |
 |---|---|---|---|---|
-| low | 96 | 256 | 1.0 | off |
-| medium | 132 | 256 | 1.35 | on |
+| low | 96 | 256 | – | off |
+| medium | 132 | 256 | 1.15 | on |
 | high | 180 | 512 | 1.5 | on |
 | ultra | 244 | 512 | 1.5 | on |
 

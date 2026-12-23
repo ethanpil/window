@@ -125,7 +125,7 @@ function plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, o) {
       uSnow: U.uSnow, uCamPos: U.uCamPos, uSway: { value: o.sway }, uFar: { value: new THREE.Vector2(o.far ? o.far[0] : 0, o.far ? o.far[1] : 1) },
       uMap: { value: M.map }, uLit: { value: M.lit }, uLit2: { value: M.lit2 },
       uTexel: { value: new THREE.Vector2(img.naturalWidth || img.width, img.naturalHeight || img.height) },
-      uLeafK: { value: o.k }, uLeafL: { value: lum(M.sheet.leaf) },
+      uLeafK: { value: lum(M.sheet.leaf) > 0.004 ? o.k : 0 }, uLeafL: { value: lum(M.sheet.leaf) },
       uPetal: { value: new THREE.Color(o.petal || '#ffffff') }, uPetalL: { value: o.petal ? lum(M.sheet.petal[o.tile]) : 1 }
     },
     extensions: { derivatives: true },

@@ -54,7 +54,11 @@ var CASES = {
     serve: { slowAssets: 2500 },
     run: async function (page) {
       for (var k of ['c', 'r', 'Escape']) await page.keyboard.press(k);
+      await page.mouse.move(100, 100); await page.mouse.move(120, 110);
+      if (await page.evaluate(function () { return !window.__App.wired && document.getElementById('hud').classList.contains('awake'); })) return 'the bar is up before its buttons work';
       await page.waitForFunction(gone, null, { timeout: LIMIT });
+      var menu = await page.evaluate(function () { return document.getElementById('selBiome').value; });
+      if (menu !== 'desert') return 'the choose panel does not show the link\'s landscape, but "' + menu + '"';
       await page.evaluate(function () {
         document.getElementById('bNew').click();
         document.getElementById('bPaste').click();

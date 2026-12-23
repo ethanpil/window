@@ -111,6 +111,8 @@ function loop() {
    is not where the next visit starts. */
 function govern(dt) {
   var t = App.gov += dt;
+  /* the long frames of a place being built say nothing of the machine */
+  if (switching) { App.frameAvg = Math.min(App.frameAvg, 17); App.lastChange = t; App.qSettle = App.qGood = App.qBad = 0; return; }
   App.frameAvg = App.frameAvg * 0.94 + (dt * 1000) * 0.06;
   if (t - App.lastChange > 2.4) {
     if (App.frameAvg > 26 && App.quality < 3) {
@@ -120,34 +122,40 @@ function govern(dt) {
       App.quality--; applyQuality(); App.lastChange = App.gaveBack = t;
     }
   }
-  if (!App.qAuto || switching || App.waiting) return;
+  if (!App.qAuto || App.waiting) return;
   App.qSettle += dt;
-  if (App.frameAvg > 19 || App.quality > 0) App.qGood = 0; else App.qGood += dt;
+  if (App.frameAvg > 19 || App.quality > 0) { App.qGood = 0; App.qBad += dt; } else { App.qGood += dt; App.qBad = 0; }
   var tier = App.qTier, slow = App.frameAvg > (App.quality > 2 ? 26 : 30) && App.quality > 1;
   if (App.qTrial && App.qGood > 15) { App.qTrial = false; saveFound(tier, App.qCap); }
-  if (App.qTrial ? App.qSettle > 10 && App.qGood < 2 : App.qSettle > 5 && slow && tier > 0) {
+  if (App.qTrial ? App.qSettle > 6 && App.qBad > 5 : App.qSettle > 5 && slow && tier > 0) {
+    /* 33 ms on the dot is a screen held to 30 a second, by a battery saver
+       perhaps: step down for now, but do not take it for the machine */
+    var held = !App.qTrial && Math.abs(App.frameAvg - 33.35) < 0.7;
     App.qTrial = false;
     App.qCap = tier - 1;
-    saveFound(tier - 1, App.qCap);
+    if (!held) saveFound(tier - 1, App.qCap); else if (Prefs.get('qFound', null)) saveFound(tier, topTier());
     setTier(tier - 1, true);
   } else if (!App.qTrial && App.qChanges < 8 && tier < App.qCap && App.qGood > (App.frameAvg < 11 ? 5 : 14)) {
     App.qChanges++;
-    saveFound(tier, tier);
+    saveFound(tier, App.qCap, true);      /* closed again on leaving; if not, it crashed */
     setTier(tier + 1, true);
     App.qTrial = true;
   }
 }
-function saveFound(tier, cap) { Prefs.set('qFound', [tier, cap, Date.now()]); }
+function saveFound(tier, cap, trying) { Prefs.set('qFound', [tier, cap, Date.now(), trying ? 1 : 0]); }
+
+/* the reader stepped in, or left: the trial says nothing either way */
+function endTrial() { if (App.qTrial) { App.qTrial = false; saveFound(App.qTier - 1, App.qCap); } }
 
 function setTier(tier, keepAuto) {
   if (switching) return;
+  endTrial();
   var seed = App.P.seed;
   App.qTier = tier;
-  App.qTrial = false;
   if (!keepAuto) App.qAuto = false;
   App.quality = 0;
   App.frameAvg = 16;
-  App.qSettle = App.qGood = App.gaveBack = 0;
+  App.qSettle = App.qGood = App.qBad = App.gaveBack = 0;
   App.pendingT = App.t; App.keepElapsed = App.elapsed;      /* the same place at the same moment */
   updateHUD(App.P);
   transition(null, 320, seed);
@@ -157,6 +165,11 @@ function applyQuality() {
   App.renderer.setPixelRatio(qualityRatio());
   App.renderer.setSize(window.innerWidth, window.innerHeight, false);
   setupPost();
+  thinOut();
+}
+
+/* fewer blades, plants and drops, by how much has been shed */
+function thinOut() {
   var mul = [1, 1, 0.72, 0.5][App.quality];
   var soft = lerp(1, 0.6, App.quality / 3);
   var trim = function (mesh, factor) {

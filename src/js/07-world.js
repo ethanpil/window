@@ -241,7 +241,7 @@ function buildWorld(seed) {
      rained lately is the place's weather and stays. */
   App.t = App.pendingT != null ? App.pendingT : RNG(P.base + '/clock' + (P.nonce ? '/' + P.nonce : '')).range(0, 500);
   App.pendingT = null;
-  App._wxT = null;
+  App._wxT = App.codeTick = App.urlTick = null;
   App.elapsed = App.keepElapsed || 0; App.keepElapsed = 0;
   App.nextFlash = null; App.flash = 0; App.flashAgain = null;
   var WS = RNG(P.base + '/wet');
@@ -258,6 +258,7 @@ function buildWorld(seed) {
   layout();
   updateHUD(P);
   updateWeather(App.t);
+  if (App.quality > 0) thinOut();
 }
 
 function start() {
@@ -311,9 +312,11 @@ function start() {
   App.qAuto = Prefs.get('qAuto', true);
   var found = Prefs.get('qFound', null) || [guessTier(renderer.getContext()), topTier(), 0];
   App.qCap = Date.now() - found[2] < 6048e5 ? clamp(found[1], 0, topTier()) : topTier();
+  if (found[3]) saveFound(found[0], App.qCap = found[0]);      /* the page went down trying the next tier up */
+  window.addEventListener('pagehide', function () { if (App.qTrial) saveFound(App.qTier - 1, App.qCap); });
   App.qTier = clamp(App.qAuto ? found[0] : Prefs.get('qTier', found[0]), 0, QUALITY.length - 1);
   App.qChanges = 0;
-  App.qSettle = App.qGood = App.gaveBack = App.gov = 0;
+  App.qSettle = App.qGood = App.qBad = App.gaveBack = App.gov = 0;
   App.qTrial = false;
   App.qWait = 6;
   App.pointer = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -324,7 +327,7 @@ function start() {
       App.pointer.tx = (e.clientX / window.innerWidth - 0.5) * 2;
       App.pointer.ty = (e.clientY / window.innerHeight - 0.5) * 2;
     }
-    wake();
+    if (App.wired) wake();      /* no bar until its buttons work */
   }, { passive: true });
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) App.clock.getDelta();
@@ -346,6 +349,8 @@ function start() {
 /* the controls read the place they act on, so they are joined up once there is one */
 function wireUp() {
   bindUI();
+  syncPicks();                /* the menus have their entries only now */
+  App.wired = true;
   document.getElementById('hud').classList.toggle('notools', !App.showTools);
   document.getElementById('bTools').setAttribute('aria-expanded', App.showTools ? 'true' : 'false');
 

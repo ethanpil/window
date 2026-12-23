@@ -275,7 +275,7 @@ function buildProps(scene, P, R, U, H) {
       continue;
     }
     var items = [];
-    var guard = 0;
+    var guard = 0, planted = {};
     var lineR = spec.line ? R.range(spec.r[0], spec.r[1]) : 0;
     var grow = SCATTER[spec.kind];
     if (spec.preset) {
@@ -293,9 +293,15 @@ function buildProps(scene, P, R, U, H) {
         if (spec.rows && P.rowSpacing) {
           var A3 = P.rowAngle, sp3 = P.rowSpacing * (spec.rowMul || 1);
           var pp3 = x * Math.cos(A3) + z * Math.sin(A3);
-          var sn3 = Math.round(pp3 / sp3) * sp3;
-          x += (sn3 - pp3) * Math.cos(A3);
-          z += (sn3 - pp3) * Math.sin(A3);
+          /* a tree at each crossing of a square grid, a little off true */
+          var qq3 = z * Math.cos(A3) - x * Math.sin(A3);
+          var gi = Math.round(pp3 / sp3), gj = Math.round(qq3 / sp3), slot = gi + ',' + gj;
+          if (planted[slot]) continue;
+          var pg = (gi + 0.10 * (ihash(gi, gj, 31) - 0.5)) * sp3, qg = (gj + 0.14 * (ihash(gi, gj, 32) - 0.5)) * sp3;
+          x = pg * Math.cos(A3) - qg * Math.sin(A3);
+          z = pg * Math.sin(A3) + qg * Math.cos(A3);
+          if (z > -spec.r[0] * 0.5 || Math.hypot(x, z) < spec.r[0]) continue;
+          planted[slot] = 1;
         }
         if (!plantable(P, H, x, z, spec.line ? 0 : 0.65)) continue;
         /* pines and broadleaves stop at the snow line */
