@@ -250,7 +250,7 @@ function buildParams(seedStr, nonce) {
     else if (P.biomeKey === 'lavender') P.rowSpacing = LR.range(0.72, 1.12);
   }
   if (P.crop) {
-    P.grass.cb = P.crop.cb; P.grass.ct = P.crop.ct; P.grass.dry = P.crop.dry;
+    P.grass.cb = leafy(P.crop.cb); P.grass.ct = leafy(P.crop.ct); P.grass.dry = P.crop.dry;
     P.grassHeight = R.range(P.crop.h[0], P.crop.h[1]);
     P.grassLean = R.range(0.30, 0.62);          /* a stiff stalk, not a grass blade */
     P.coverWidth = 1.5;

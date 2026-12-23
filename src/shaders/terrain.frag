@@ -119,14 +119,15 @@ void main(){
   c = mix(c, uTip * 1.05, fieldK * graze * 0.28 * (0.5 + 0.5 * gw) * clamp(0.35 + 0.6 * uWind, 0.0, 1.0));
   /// flowers past drawing range: a speckle of their colours in patches,
   /// which blurs to a tint once a speckle is smaller than a pixel
-  float fPatch = smoothstep(0.48, 0.80, vn(vW.xz * 0.045 + 7.3)) * uFlwK * grows;
-  vec2 fc = floor(vW.xz * 3.0);
+  float fFull = max(uFlwK - 1.0, 0.0);       /// a field of nothing but flowers
+  float fPatch = smoothstep(0.48 - 0.45 * fFull, 0.80 - 0.35 * fFull, vn(vW.xz * 0.045 + 7.3)) * min(uFlwK, 1.0) * grows;
+  vec2 fc = floor(vW.xz * 8.0);
   float fh = h2(fc), fpick = h2(fc + 17.0);
-  float kF = 1.0 - smoothstep(0.30, 0.85, fwW * 3.0);
+  float kF = 1.0 - smoothstep(0.30, 0.85, fwW * 8.0);
   vec3 fcol = fpick < 0.34 ? uFlw0 : (fpick < 0.67 ? uFlw1 : uFlw2);
   vec3 favg = (uFlw0 + uFlw1 + uFlw2) / 3.0;
-  float fOn = mix(0.32, step(0.68, fh), kF) * fPatch * smoothstep(14.0, 26.0, dC);
-  c = mix(c, mix(favg, fcol, kF) * (0.75 + 0.25 * c.g / max(c.g, 0.05)), fOn * 0.7);
+  float fOn = mix(0.32 + 0.14 * fFull, step(0.68 - 0.14 * fFull, fh), kF) * fPatch * smoothstep(14.0, 26.0, dC) * (1.0 - smoothstep(0.12, 0.35, 1.0 - vN.y));
+  c = mix(c, mix(favg, fcol, kF) * (0.75 + 0.25 * c.g / max(c.g, 0.05)), fOn * (0.42 + 0.28 * fFull));
   /// Farmed country from a distance is a patchwork: fields of different
   /// crops and states inside hedge lines, and woods in the valleys and on
   /// the slopes too steep to plough. Parcels on a warped grid; the hedge
@@ -306,7 +307,11 @@ void main(){
     vec2 pq = vW.xz * 21.0, pc = floor(pq), pf = fract(pq) - 0.5;
     float pa = h2(pc + 5.1), pr = 0.24 + 0.18 * h2(pc + 9.7);
     vec2 pj = (vec2(h2(pc + 1.3), h2(pc + 2.9)) - 0.5) * 0.28;
+#ifdef SCAN
+    float kP = 0.0;                          /// the scan has the stones; the patches keep their tone
+#else
     float kP = 1.0 - smoothstep(0.30, 0.85, max(fwidth(pq.x), fwidth(pq.y)));
+#endif
     float peb = mix(0.42, (1.0 - smoothstep(pr - 0.07, pr + 0.07, length(pf - pj))) * step(0.3, pa), kP);
     vec3 varn = mix(vec3(0.17, 0.11, 0.08), vec3(0.42, 0.36, 0.30), pa * pa) * (0.9 + 0.2 * dirt);
     float pv = smoothstep(0.38, 0.62, cM.g * 0.6 + c2.r * 0.5 + dirt * 0.3 - 0.2) * (1.0 - onPath) * (1.0 - smoothstep(0.10, 0.25, slope0));
@@ -477,7 +482,7 @@ void main(){
     /// reads them all).
     /// deep snow hides the ground's grain; a path, gravel or a bare yard has its own
     float buried = uGndSnow > 0.5 ? 0.0 : snowLaid(lieN, texture2D(uTex, vW.xz * 0.09).r, vN.y);
-    wild *= (1.0 - 0.85 * onPath) * (1.0 - inClear * step(1.5, uClear.w) * step(uClear.w, 3.5));
+    wild *= (1.0 - 0.85 * onPath) * (1.0 - 0.45 * inClear * step(1.5, uClear.w) * step(uClear.w, 3.5));
     float kGd = (1.0 - rockW) * wild * (1.0 - buried), kRk = rockW * wild * (1.0 - 0.7 * buried);
     vec3 nm = vec3(0.5, 0.5, 1.0);
     vec2 sx = dpx.xz * uScanM.x, sy = dpy.xz * uScanM.x;

@@ -77,63 +77,65 @@ function buildRidges(scene, P, R, U) {
      scree spreading at the foot */
   var mesa = P.biome.dryAir && P.biome.ground === 'sand';
   var snowy = !mesa && (P.seasonKey === 'winter' || P.biomeKey === 'alpine' || P.biomeKey === 'fjord' || P.biomeKey === 'tundra');
-  var layers = R.int(2, 4);
-  for (var i = 0; i < layers; i++) {
-    /* Beyond the terrain's own relief (it reaches 2400 m) so the two do not
-       interleave, and inside the sky sphere (3000 m) or the sky would be
-       nearer than the ridge and cover it. */
-    var dist = Math.min(2900, 2480 + i * R.range(90, 150));
-    var height = dist * R.range(0.035, 0.075) * (1 + i * 0.22);
-    /* 512 segments: at 128 each was 60 m wide and the skyline kinked */
-    var segs = 512, width = dist * 3.2;
-    var g = new THREE.PlaneGeometry(width, height * 2.4, segs, 1);
-    var pos = g.attributes.position;
-    var seed = R.int(1, 9999), rough = R.range(0.5, 1.0);
-    var v, top = [];
-    for (v = 0; v <= segs; v++) {
-      var x = pos.getX(v);
-      /* the skyline: a ridged profile with a few summits standing above it */
-      var n = ridged(x * 0.0016 + seed, seed * 0.1, seed, 4);
-      var n2 = fbm2(x * 0.0005, seed * 0.3, seed + 7, 2);
-      var y = (n * 0.75 + Math.abs(n2) * 0.55) * height * rough - height * 0.15;
+  var high = /^(alpine|fjord|cascade|bridge)$/.test(P.biomeKey);
+  var seed = R.int(1, 9999), H = 2600 * R.range(0.045, 0.085) * (high ? 1.5 : (mesa ? 0.8 : 1)), rough = R.range(0.55, 1.0);
+  /* A strip of country beyond the terrain's own relief (it reaches 2400 m) and
+     inside the sky (3000 m), a fan round the window: real ground, with spurs
+     and gullies for the sun to find, drawn small and near for hills that are
+     large and far. The haze between one range and the next is by its depth. */
+  var NA = [220, 320, 440, 560][App.qTier] || 320, NR = [22, 30, 40, 48][App.qTier] || 30, A = 1.18, r0 = 2430, r1 = 2930;
+  var pos = new Float32Array((NA + 1) * (NR + 1) * 3), t01 = new Float32Array((NA + 1) * (NR + 1)), idx = [];
+  /* ridged noise in which a slope is only as rough as the ridge above it:
+     sharp crests, smooth valley sides */
+  var relief = function (x, z) {
+    var wx = x + 160 * fbm2(x * 0.0011, z * 0.0011, seed + 3, 2), wz = z + 160 * fbm2(x * 0.0011 + 9.2, z * 0.0011, seed + 4, 2);
+    var sum = 0, amp = 0.62, w = 1, f = 0.00125;
+    for (var o = 0; o < 6; o++) {
+      var n = 1 - Math.min(1, Math.abs(fbm2(wx * f, wz * f, seed + 11 * o, 1)) * 1.7);
+      n = n * n * w;
+      w = clamp(n * 1.9, 0, 1);
+      sum += n * amp; amp *= 0.5 * rough + 0.10; f *= 2.07;
+    }
+    return sum;
+  };
+  for (var j = 0, k = 0; j <= NR; j++) {
+    /* the strip's own width is stretched to a range forty kilometres deep */
+    var t = j / NR, r = lerp(r0, r1, t);
+    for (var i = 0; i <= NA; i++, k++) {
+      var a = lerp(-A, A, i / NA), x = Math.sin(a) * r, z = -Math.cos(a) * r;
+      var sx = a * 2600, sz = t * 2600;
+      /* where the country stands high and where it is only downs */
+      var lift = smoothstep(-0.55, 0.65, fbm2(sx * 0.00042, sz * 0.0006 + 3.7, seed + 90, 2));
+      var y = relief(sx, sz) * (0.25 + 0.95 * lift) * lerp(0.42, 1.12, t);
       if (mesa) {
-        /* terraced: each band runs nearly flat, then rises in a short cliff
-           to the next; the two shares add up to one band, so the profile
-           meets the next band's foot without a notch */
-        var stp = height * 0.34, u = (y + height * 0.15) / stp, f = u - Math.floor(u);
-        y = (Math.floor(u) + 0.88 * smoothstep(0.72, 0.92, f) + 0.12 * Math.min(f, 0.72) / 0.72) * stp - height * 0.15;
+        var u = y * 4.2, fl = Math.floor(u), fr = u - fl;
+        y = lerp(y, (fl + 0.86 * smoothstep(0.62, 0.90, fr) + 0.14 * Math.min(fr, 0.62) / 0.62) / 4.2, 0.92);
       }
-      top.push(y);
+      pos[k * 3] = x; pos[k * 3 + 1] = y * H * smoothstep(0, 0.10, t + 0.02) - H * 0.10; pos[k * 3 + 2] = z;
+      t01[k] = t;
+      if (i < NA && j < NR) { var q = NA + 1; idx.push(k, k + 1, k + q + 1, k, k + q + 1, k + q); }
     }
-    var slope = new Float32Array(pos.count), dx = width / segs;
-    for (v = 0; v <= segs; v++) {
-      pos.setY(v, top[v]);
-      pos.setY(v + segs + 1, -height * 1.4);
-      var s = (top[Math.min(segs, v + 1)] - top[Math.max(0, v - 1)]) / (2 * dx);
-      slope[v] = slope[v + segs + 1] = s;
-    }
-    g.setAttribute('aSlope', new THREE.BufferAttribute(slope, 1));
-    g.computeVertexNormals();
-    var mat = new THREE.ShaderMaterial({
-      uniforms: {
-        uFogCol: U.uFogCol, uSunCol: U.uSunCol, uSunDir: U.uSunDir, uHazeK: U.uHazeK,
-        uZenith: App.skyU.uZenith,
-        uDepth: { value: Math.min(0.62 + i * 0.12, 0.92) },
-        uHeight: { value: height },
-        uSnowCap: { value: snowy ? 0.55 : 2.0 },
-        /* each layer its own faint cast, from its own seed, not a new draw */
-        uHue: { value: new THREE.Vector3(1 + ((seed % 7) - 3) * 0.008, 1, 1 - ((seed % 5) - 2) * 0.010) }
-      },
-      side: THREE.DoubleSide, depthWrite: true, transparent: true,
-      extensions: { derivatives: true },
-      vertexShader: GLSL['ridges.vert'],
-      fragmentShader: GLSL['ridges.frag']
-    });
-    var m = new THREE.Mesh(g, mat);
-    m.position.set(0, height * 0.15, -dist);
-    m.renderOrder = 890 + i;                    /* behind the land, in front of the sky */
-    m.frustumCulled = false;
-    scene.add(m);
-    App.propMeshes.push(m);
   }
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aFar', new THREE.BufferAttribute(t01, 1));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  var wood = mesa ? P.rockCol : (/^(tundra|moor|saltflat)$/.test(P.biomeKey) ? P.grass.dry : '#33402a');
+  var mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uFogCol: U.uFogCol, uSunCol: U.uSunCol, uSunDir: U.uSunDir, uAmbCol: U.uAmbCol, uHazeK: U.uHazeK, uShadow: U.uShadow,
+      uHeight: { value: H }, uSnow: U.uSnow,
+      uSnowCap: { value: snowy ? 0.42 : (high ? 0.78 : 9.0) },
+      uWood: { value: new THREE.Color(wood) }, uCrag: { value: new THREE.Color(P.rockCol) }, uOpen: { value: new THREE.Color(mesa ? P.rockCol : (P.grass.cb || P.grass.base)) }
+    },
+    side: THREE.DoubleSide,
+    vertexShader: GLSL['ridges.vert'],
+    fragmentShader: GLSL['ridges.frag']
+  });
+  var m = new THREE.Mesh(g, mat);
+  m.frustumCulled = false;
+  m.renderOrder = 890;                    /* behind the land, in front of the sky */
+  scene.add(m);
+  App.propMeshes.push(m);
 }

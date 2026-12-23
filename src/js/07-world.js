@@ -120,7 +120,6 @@ function buildWorld(seed) {
   App._ao = null;
   App._bake = null;
   App._features = [];
-  App._cardMat = null;
   sizeWindow(P, window.innerWidth / window.innerHeight);
   var R = RNG(P.base + '/build' + (P.nonce ? '/' + P.nonce : ''));
   var H = makeHeightField(P);
@@ -248,8 +247,10 @@ function buildWorld(seed) {
   var WS = RNG(P.base + '/wet');
   App.wetness = P.weather.rain > 0 ? 1 : (WS.f() < 0.18 ? WS.range(0.4, 1) : 0);
   App.bowTarget = 0; App.skyU.uBow.value = 0;
+  App.inSun = 1;
   updateWeather(App.t);
   applyShadowMap(bakeShadows(P, H, U.uSunDir.value));
+  App._inSun = null;
   FX.init(P, R);
   Sound.reset(P);
 

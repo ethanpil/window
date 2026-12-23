@@ -64,7 +64,7 @@ void main(){
   lit = mix(lit, mass, far);
   /// whitened along the whole blade, so nothing dark pokes through the snow
   vec3 snowL = uAmbCol * 1.15 + uSunCol * max(sd.y, 0.0) * 1.25 * sh;
-  lit = mix(lit, uSnowCol * (0.80 + 0.20 * yN) * snowL * 0.82, clamp(uSnow * 1.6, 0.0, 0.96));
+  lit = mix(lit, uSnowCol * (0.80 + 0.20 * yN) * snowL * 0.82, 0.96 * smoothstep(0.22, 0.55, uSnow));
   vec4 mv = modelViewMatrix * vec4(wp, 1.0);
   float fg = fogAmt(-mv.z, uFogDensity);
   vColor = mix(lit, hazeAt(uFogCol, normalize(wp - cameraPosition), uSunDir, uSunCol, fg), fg);

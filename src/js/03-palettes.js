@@ -436,23 +436,27 @@ function tintHex(hex, dh, ds, dl) {
    sand palettes), soilG 0 keeps soil and dry; plant colours always tint. */
 function tintPalette(pal, SEA, sandG, soilG) {
   return {
-    name: pal.name, base: leafy(seasonHex(pal.base, SEA, sandG)),
-    tip: leafy(seasonHex(pal.tip, SEA, sandG)),
+    name: pal.name, base: leafy(seasonHex(pal.base, SEA, sandG), !sandG),
+    tip: leafy(seasonHex(pal.tip, SEA, sandG), !sandG),
     soil: tintHex(pal.soil, SEA.hue * 0.4 * soilG, SEA.sat * 0.4 * soilG, SEA.light * 0.5 * soilG),
-    dry: leafy(seasonHex(pal.dry, SEA, 0.5 * soilG)),
+    dry: leafy(seasonHex(pal.dry, SEA, 0.5 * soilG), !sandG),
     cb: pal.cb ? leafy(seasonHex(pal.cb, SEA, 1)) : null,
     ct: pal.ct ? leafy(seasonHex(pal.ct, SEA, 1)) : null
   };
 }
 /* Greens as a camera sees them in real light: a living leaf is darker and
-   yellower than the green one would pick, and far less vivid. Other colours
-   pass through. */
-function leafy(hex) {
+   yellower than the green one would pick, and far less vivid; dead grass is
+   straw, not mustard. Other colours pass through, and so does the ground
+   itself where nothing covers it (bare). */
+function leafy(hex, bare) {
   var c = new THREE.Color(hex), h = {};
   c.getHSL(h);
   var g = smoothstep(0.13, 0.20, h.h) * (1 - smoothstep(0.42, 0.50, h.h));
+  var straw = bare ? 0 : smoothstep(0.05, 0.08, h.h) * (1 - g);
+  if (straw > 0 && h.h < 0.2) { h.s = lerp(h.s, Math.min(h.s, 0.27), straw); c.setHSL(h.h, h.s, h.l * lerp(1, 0.94, straw)); hex = '#' + c.getHexString(); }
   if (g <= 0) return hex;
-  return '#' + c.setHSL(lerp(h.h, Math.min(h.h, 0.235), 0.6 * g), h.s * lerp(1, 0.74, g), h.l * lerp(1, 0.80, g)).getHexString();
+  c.getHSL(h);
+  return '#' + c.setHSL(lerp(h.h, Math.min(h.h, 0.225), 0.88 * g), Math.min(h.s * lerp(1, 0.70, g), lerp(1, 0.40, g)), h.l * lerp(1, 0.76, g)).getHexString();
 }
 function seasonHex(hex, SEA, k) {
   if (SEA.toward == null) return tintHex(hex, SEA.hue * k, SEA.sat * k, SEA.light * k);

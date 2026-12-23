@@ -118,6 +118,8 @@ function buildGrass(scene, P, R, U, H) {
     }
     return hm;
   };
+  var sward = buildTurf(scene, P, U, H, ok);
+  if (sward) { App.grass = sward; App.grassMax = sward.geometry.instanceCount; return; }
   var guard = 0;
   while (n < COUNT && guard < COUNT * 12) {
     guard++;
@@ -302,6 +304,8 @@ function buildFlowers(scene, P, R, U, H) {
       iVar[made * 2 + 1] = R.range(-0.22, 0.22);
       made++;
     }
+    var clumps = plantFlowers(scene, P, U, sp, made, iPos, iAttr);
+    if (clumps) { App.flowerMeshes.push(clumps); continue; }
     geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 3));
     geo.setAttribute('iAttr', new THREE.InstancedBufferAttribute(iAttr, 3));
     geo.setAttribute('iVar', new THREE.InstancedBufferAttribute(iVar, 2));
@@ -312,7 +316,7 @@ function buildFlowers(scene, P, R, U, H) {
         uTime: U.uTime, uWind: U.uWind, uGust: U.uGust, uWindDir: U.uWindDir,
         uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
         uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uShadow: U.uShadow, uShadowMap: U.uShadowMap, uShadowOrigin: U.uShadowOrigin, uShadowScale: U.uShadowScale, uSnow: U.uSnow,
-        uMap: { value: makeFlowerTexture(sp, R) },
+        uMap: { value: makeFlowerTexture(sp, RNG(P.base + '/build/flower/' + sp.name)) },
         uCamPos: U.uCamPos
       },
       transparent: false,

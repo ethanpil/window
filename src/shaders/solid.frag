@@ -11,8 +11,11 @@ varying vec3 vCol; varying float vRib; varying float vUp; varying float vSeed; v
 varying vec3 vWp; varying vec3 vHaze; varying float vFogF; varying vec3 vMet; varying vec3 vNl; varying vec2 vToCam;
 uniform vec4 uFac; uniform vec3 uFac2;
 #ifdef SCAN
+#define LICHEN 0.18
 #include "scan.glsl"
 uniform sampler2D uScan, uScanN; uniform vec2 uScanM;
+#else
+#define LICHEN 0.45
 #endif
 float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 /// smooth value noise: a hash alone is constant across its cell, which
@@ -185,7 +188,7 @@ void main(){
       c = mix(c, vec3(0.035, 0.022, 0.015) * (0.5 + 0.9 * length(litC) / max(length(uBody), 0.05)), vm * 0.55);
     } else {
     float lich = smoothstep(0.54, 0.78, lf);
-    c = mix(c, mix(vec3(dot(uLichen, vec3(0.333))), uLichen, 0.6) * (0.4 + 0.6 * length(litC) / max(length(uBody), 0.05)), lich * upFace * 0.45);
+    c = mix(c, mix(vec3(dot(uLichen, vec3(0.333))), uLichen, 0.6) * (0.4 + 0.6 * length(litC) / max(length(uBody), 0.05)), lich * upFace * LICHEN);
     }
   } else if (uGrain > 0.5) {
     /// Bark is not a comb. This was a triangle wave at one fixed pitch with

@@ -76,6 +76,7 @@ var FX = {
     /* The overlay used to draw the light-motes here, on top of everything, so
        they appeared in front of the frame. They are part of the scene now and
        the mullions occlude them; nothing else needs this canvas. */
+    if (!this.ctx) return;      /* the first place never got built */
     var C = this.canvas;
     this.ctx.clearRect(0, 0, C.width, C.height);
   }

@@ -446,7 +446,11 @@ function cityStreets(scene, P, R, U, H, C, opt) {
     }
   }
   buildGlows(scene, U, glows.concat(opt.beacons || []));
-  if (trees.length) {
+  var bare = P.seasonKey === 'winter';
+  for (var ti2 = 0; ti2 < trees.length; ti2++)
+    App._shadows.push([trees[ti2][0], trees[ti2][1], trees[ti2][2], 2.4 * trees[ti2][3], bare ? 0.35 : 0.85, 6.5 * trees[ti2][3] * trees[ti2][5]]);
+  /* a street tree is pruned up clear of the traffic: seven to nine metres */
+  if (trees.length && !buildPlants(scene, P, U, 'broadleaf', trees.map(function (t) { return [t[0], t[1], t[2], 7.4 * t[3] * t[5]]; }), { name: 'street', sway: 0.015 })) {
     var T = { pos: [], nor: [], idx: [], rib: [] };
     pushCyl(T, 0, 0, 0, 0.16, 0.11, 3.0, 6);
     var trunk = finishGeo(T);
@@ -470,13 +474,10 @@ function cityStreets(scene, P, R, U, H, C, opt) {
     crown.computeVertexNormals();
     crown.setAttribute('rib', new THREE.Float32BufferAttribute(new Float32Array(upos.length / 3), 1));
     var leaf = new THREE.Color(P.seasonKey === 'autumn' ? '#8a6230' : (P.seasonKey === 'spring' ? '#4f6d34' : '#3f5a2e'));
-    var bare = P.seasonKey === 'winter';
     if (bare) leaf.set('#4b4038');
     instanceSolid(scene, trunk, trees, solidMat(U, '#4a3f35', { rib: 0, grain: 0, spines: 0, aoH: 0.4 }));
     /* in winter the crown is bare twigs: the same mass, brown and thin */
     instanceSolid(scene, crown, trees, solidMat(U, '#' + leaf.getHexString(), { rib: 0, grain: 3, spines: 0, aoH: 0, body2: '#' + leaf.clone().multiplyScalar(bare ? 1.15 : 1.35).getHexString() }));
-    for (var ti2 = 0; ti2 < trees.length; ti2 += 1)
-      App._shadows.push([trees[ti2][0], trees[ti2][1], trees[ti2][2], 2.4 * trees[ti2][3], bare ? 0.35 : 0.85, 6.5 * trees[ti2][3] * trees[ti2][5]]);
   }
   /* traffic */
   var streets = opt.traffic || [];

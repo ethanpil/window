@@ -131,6 +131,6 @@ function assetsFor(P) {
   var want = [], sky = pickSky(P, hourNow(P));
   if (sky) want.push(skyKey(sky));
   var G = groundScans(P);
-  want = want.concat(scanKeys(G.ground), scanKeys(G.rock));
+  want = want.concat(scanKeys(G.ground), scanKeys(G.rock), plantsFor(P));
   return want;
 }

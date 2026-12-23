@@ -76,7 +76,7 @@ function buildTerrain(scene, P, R, U, H) {
     uFlw0: { value: new THREE.Color(P.species && P.species[0] ? P.species[0].petal : '#ffffff') },
     uFlw1: { value: new THREE.Color(P.species && P.species[1 % P.species.length] ? P.species[1 % P.species.length].petal : '#ffffff') },
     uFlw2: { value: new THREE.Color(P.species && P.species[2 % P.species.length] ? P.species[2 % P.species.length].petal : '#ffffff') },
-    uFlwK: { value: P.flowerCount && P.species && P.species.length ? clamp(P.flowerCount / 900, 0.35, 1) : 0 },
+    uFlwK: { value: P.flowerCount && P.species && P.species.length ? clamp(P.flowerCount / 900, 0.35, 1) + (P.biome.flowers === 'dense' ? clamp(P.flowerCount / 9000, 0, 1) : 0) : 0 },
     /* how much of the ground the blades actually hide, and the lowest ground
        they grow on: the far field only takes the plant colour where plants are */
     uCoverK: { value: clamp((P.coverCount || 0) / 26000, 0, 1) },

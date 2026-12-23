@@ -198,12 +198,13 @@ function makeClutterTexture(kind, P, R) {
         g.restore();
       }
     } else {
-      var lc = new THREE.Color(P.leafDark || P.leafLight || P.grass.dry).lerp(new THREE.Color(P.grass.soil), 0.25);
-      for (var j2 = 0; j2 < 26; j2++) {
+      var ld = new THREE.Color(P.leafDark || P.leafLight || P.grass.dry), ll = new THREE.Color(P.leafLight || P.leafDark || P.grass.tip), ls = new THREE.Color(P.grass.soil), lc = new THREE.Color();
+      for (var j2 = 0; j2 < 40; j2++) {
+        lc.copy(ld).lerp(ll, R.f()).lerp(ls, R.range(0.25, 0.75));
         g.fillStyle = rgb(lc.clone().offsetHSL(R.range(-0.05, 0.05), R.range(-0.1, 0.1), R.range(-0.15, 0.12)));
         g.save();
         g.translate(R.f() * S, R.f() * S); g.rotate(R.f() * 6.283);
-        g.beginPath(); g.ellipse(0, 0, S * R.range(0.03, 0.065), S * R.range(0.012, 0.028), 0, 0, 6.283); g.fill();
+        g.beginPath(); g.ellipse(0, 0, S * R.range(0.022, 0.045), S * R.range(0.011, 0.024), 0, 0, 6.283); g.fill();
         g.restore();
       }
     }
@@ -269,7 +270,8 @@ function buildClutter(scene, P, R, U, H) {
     /* a sand sea is sand: a stone here and there, no more (thinned after
        the fact, so the builder's stream is drawn as before) */
     if (P.erg || P.oasisW) items = items.filter(function (it) { return ihash(Math.round(it[0] * 10), Math.round(it[2] * 10), 77) < (P.erg ? 0.15 : 0.3); });
-    if (!items.length) continue;
+    /* the scanned ground has stones and small plants of its own */
+    if (!items.length || kind !== 'litter' && scanTex(groundScans(P).ground)) continue;
     var iPos = new Float32Array(items.length * 3);
     var iAttr = new Float32Array(items.length * 2);
     for (var i = 0; i < items.length; i++) {
@@ -284,7 +286,7 @@ function buildClutter(scene, P, R, U, H) {
         uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
         uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uShadow: U.uShadow, uShadowMap: U.uShadowMap, uShadowOrigin: U.uShadowOrigin, uShadowScale: U.uShadowScale,
         uSnow: U.uSnow, uSnowCol: U.uSnowCol, uCamPos: U.uCamPos,
-        uMap: { value: makeClutterTexture(kind, P, R) }
+        uMap: { value: makeClutterTexture(kind, P, RNG(P.base + '/clutter/' + kind)) }
       },
       /* lying flat and seen at a grazing angle, these are mostly partial alpha;
          blended, their edges are smooth and hold still. Dithered, they sparkle. */

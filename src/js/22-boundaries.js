@@ -31,6 +31,7 @@ function boundaryStone(R) {
               0.9 / n * R.range(0.8, 1.05), 0.12, half, R.range(-0.12, 0.12));
     }
   }
+  pushBox(B, 0, 0.5, 0, 0.9, 0.5, 0.13, 0);              /* the fill, so nothing shows through the joints */
   pushBox(B, 0, 1.06, 0, 0.9, 0.06, 0.18, 0);            /* the capping course */
   return finishGeo(B);
 }
@@ -118,7 +119,19 @@ function buildHedgeLines(scene, P, U, H, lines, hgt, HR) {
       if (d < 240) App._shadows.push([x, y, z, h * 0.45, 0.7, h * 0.9]);
     }
   }
+  /* the bank is the dark inside of it; the outside is real shrubs, shoulder to
+     shoulder along the line */
+  var twigs = [];
+  if (plantMaps(P, 'hedge')) parts.forEach(function (part) {
+    part.forEach(function (p) {
+      var sx = Math.cos(p[4]), sz = Math.sin(p[4]);
+      for (var q = -1; q <= 1; q += 2) twigs.push([p[0] + sx * p[3] * 0.25 * q, p[1] - p[3] * 0.12, p[2] + sz * p[3] * 0.25 * q, p[3] * p[5] * 1.22]);
+      p[5] *= 0.62; p[6] = 0.4;
+    });
+  });
+  buildPlants(scene, P, U, 'hedge', twigs, { name: 'hedge', noTrim: true, sway: 0.015 });
   var col = new THREE.Color(P.seasonKey === 'winter' ? '#3f4430' : (P.seasonKey === 'autumn' ? '#4c4a2a' : '#34482a')).multiplyScalar(P.treeTint || 1);
+  if (twigs.length) col.multiplyScalar(0.35);
   var mat = solidMat(U, '#' + col.getHexString(), { rib: 0, grain: 3, spines: 0, aoH: 0.5,
     body2: P.seasonKey === 'autumn' ? '#7a5a2c' : '#5b6e3a' });
   for (var f = 0; f < 3; f++) if (parts[f].length) instanceSolid(scene, forms[f], parts[f], mat);
@@ -226,10 +239,12 @@ function buildTerraceWall(scene, P, U, H) {
   }
   if (!items.length) return;
   instanceSolid(scene, boundaryStone(WR), items,
-    solidMat(U, WR.pick(['#8b8578', '#7d7a70', '#948d7e', '#8a7f6e']), { rib: 0, grain: 2, spines: 0, body2: '#9a9488', lichen: '#9aa15a' }));
+    solidMat(U, WR.pick(['#8b8578', '#7d7a70', '#948d7e', '#8a7f6e']), { rib: 0, grain: 2, spines: 0, body2: '#9a9488', lichen: '#9aa15a', scan: 'crag' }));
 }
 
 function boundaryBillboards(scene, P, R, U, H, items, kind) {
+  var BS = RNG(P.base + '/build/belt' + (P.nonce ? '/' + P.nonce : ''));
+  if (buildPlants(scene, P, U, kind, items.map(function (t) { return [t[0], H(t[0], t[1]) - t[2] * 0.02, t[1], t[2]]; }), { name: 'belt', noTrim: true })) return;
   var quad = new THREE.PlaneGeometry(1, 1);
   quad.translate(0, 0.5, 0);
   var geo = new THREE.InstancedBufferGeometry();
@@ -242,12 +257,12 @@ function boundaryBillboards(scene, P, R, U, H, items, kind) {
     iPos[i * 3 + 1] = H(items[i][0], items[i][1]) - items[i][2] * 0.06;
     iPos[i * 3 + 2] = items[i][1];
     iAttr[i * 2] = items[i][2];
-    iAttr[i * 2 + 1] = R.range(0, 6.283);
+    iAttr[i * 2 + 1] = BS.range(0, 6.283);
   }
   geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 3));
   geo.setAttribute('iAttr', new THREE.InstancedBufferAttribute(iAttr, 2));
   geo.instanceCount = items.length;
-  var mat = propBillboardMat(U, makePropTexture(kind, P, R, { far: true }), 0.03, spriteAspect(kind), kind);
+  var mat = propBillboardMat(U, makePropTexture(kind, P, BS, { far: true }), 0.03, spriteAspect(kind), kind);
   var m = new THREE.Mesh(geo, mat);
   m.frustumCulled = false;
   m.userData.noTrim = true;              /* a thinned shelter belt comes out dashed */

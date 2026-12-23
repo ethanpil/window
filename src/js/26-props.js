@@ -207,6 +207,7 @@ function propMat(U, P, R, kind, swayMul, far) {
 
 function buildProps(scene, P, R, U, H) {
   App.propMeshes = [];
+  App._trees = [];
   var lim = scatterLim(P);
   var specs = P.props.slice();
   if (P.treeline) {
@@ -315,7 +316,8 @@ function buildProps(scene, P, R, U, H) {
        transparent.) Both are lit as the same rounded crown. */
     var treeish = /broadleaf|olive|blossom|acacia|pine/.test(spec.kind);
     var nearItems = [];
-    if (treeish) {
+    var pics = plantMaps(P, spec.kind);
+    if (treeish && !pics) {
       var farItems = [];
       for (var ni = 0; ni < items.length; ni++) {
         var dn = Math.hypot(items[ni][0], items[ni][1]);
@@ -325,10 +327,15 @@ function buildProps(scene, P, R, U, H) {
       items = farItems;
       if (!items.length && !nearItems.length) continue;
     }
-    /* the band's billboards take their seed from a stream of their own, so the
-       builder's stream is drawn exactly as before */
+    /* the cards and their drawings take streams of their own: the rest of the
+       place must not move with whether the pictures of trees came */
     var BS = RNG(P.base + '/build/band/' + si + (P.nonce ? '/' + P.nonce : ''));
 
+    if (pics) {
+      buildPlants(scene, P, U, spec.kind, items.map(function (t) {
+        return [t[0], H(t[0], t[1]) - t[2] * (0.012 + (t[3] || 0)), t[1], t[2]];
+      }), { name: si + spec.kind, sway: 0.03 });
+    } else {
     var quad = new THREE.PlaneGeometry(1, 1);
     quad.translate(0, 0.5, 0);
     var geo = new THREE.InstancedBufferGeometry();
@@ -346,7 +353,7 @@ function buildProps(scene, P, R, U, H) {
         - slopeAt(H, items[i][0], items[i][1]) * items[i][2] * spriteAspect(spec.kind) * 0.5;
       iPos[i * 3 + 2] = items[i][1];
       iAttr[i * 3] = items[i][2];
-      iAttr[i * 3 + 1] = (spec.preset || (treeish && di < 42)) ? BS.range(0, 6.283) : R.range(0, 6.283);
+      iAttr[i * 3 + 1] = BS.range(0, 6.283);
       iAttr[i * 3 + 2] = 1;
     }
     geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 3));
@@ -356,24 +363,14 @@ function buildProps(scene, P, R, U, H) {
     /* rocks don't sway; palms and fronds do, a lot */
     var swayMul = spec.kind === 'rock' ? 0.0 : (spec.kind === 'palm' ? 0.09
                 : (spec.kind === 'cactus' ? 0.004 : 0.035));
-    var mat = propMat(U, P, spec.preset ? RNG(P.base + '/build/preset/' + spec.kind) : R, spec.kind, swayMul, spec.line);
+    var mat = propMat(U, P, RNG(P.base + '/build/sprite/' + si + spec.kind), spec.kind, swayMul, spec.line);
 
     mat.uniforms.uFogCol = U.uFogCol;
     var m = new THREE.Mesh(geo, mat);
     m.frustumCulled = false;
     scene.add(m);
     App.propMeshes.push(m);
-    /* remember how to make this kind's material, for leaf cards */
-    App._cardMat = App._cardMat || function () { return null; };
-    (function (kind, mk) { var prev = App._cardMat; App._cardMat = function (k) { return k === kind ? mk() : prev(k); }; })(
-      spec.kind, function () {
-        var mm = mat.clone();
-        mm.uniforms = {};
-        for (var uk in mat.uniforms) mm.uniforms[uk] = mat.uniforms[uk];
-        mm.uniforms.uMap = { value: makePropTexture(spec.kind, P, R, { crownOnly: true }) };
-        mm.uniforms.uSway = { value: 0.05 };
-        return mm;
-      });
+    }
     if (nearItems.length) buildNearTrees(scene, P, R, U, H, spec.kind, nearItems, spec);
     for (var si2 = 0; si2 < items.length; si2++) {
       if (items[si2][3]) continue;                /* a sunk crown in the wood band */
@@ -389,6 +386,7 @@ function buildProps(scene, P, R, U, H) {
       if (nearB) App._casters.push([ix, iy + isz * 0.25, iz, ix, iy + isz * 0.72, iz, isz * 0.42 * spriteAspect(spec.kind), bushK]);
     }
   }
+  buildFerns(scene, P, U, H);
   buildRoadPoles(scene, P, U, H);
 }
 

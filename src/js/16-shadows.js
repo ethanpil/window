@@ -283,6 +283,15 @@ function applyShadowMap(tex) {
   if (U.uShadowMap.value && U.uShadowMap.value !== tex) U.uShadowMap.value.dispose();
   U.uShadowMap.value = tex;
   App.bakedSun = App.U.uSunDir.value.clone();
+  /* how much of the ground in front of the window the sun reaches: the lens is
+     opened for a valley in shade (updateWeather) */
+  var img = tex.image, sum = 0, n = 0;
+  for (var a = -0.6; a <= 0.61; a += 0.15) for (var r = 6; r < 320; r *= 1.5) {
+    var i = Math.floor((Math.sin(a) * r - SHADOW.x0) / (SHADOW.x1 - SHADOW.x0) * img.width), j = Math.floor((-Math.cos(a) * r - SHADOW.z0) / (SHADOW.z1 - SHADOW.z0) * img.height);
+    if (i < 0 || j < 0 || i >= img.width || j >= img.height) continue;
+    sum += img.data[(j * img.width + i) * 4]; n++;
+  }
+  App.inSun = n ? sum / (n * 255) : 1;
 }
 
 

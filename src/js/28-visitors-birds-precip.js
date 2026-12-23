@@ -249,7 +249,7 @@ function buildFlakes(scene, P, R, U, o) {
       uSpin: { value: o.snow ? 0.0 : 1.0 },
       uIntensity: { value: o.intensity }
     },
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, extensions: { derivatives: true },
     vertexShader: GLSL['flakes.vert'],
     fragmentShader: GLSL['flakes.frag']
   });

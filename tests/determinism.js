@@ -4,15 +4,17 @@
    (positions, iPos, ...) must match. Serves a copy of the page that exposes
    the app as window.__App.
 
-     node determinism.js */
+     node determinism.js [--biomes a,b] */
 'use strict';
 var lib = require('./lib');
-lib.parse('node determinism.js', [], []);
+lib.parse('node determinism.js [--biomes a,b]', ['biomes'], []);
 
 var CASES = [
   ['urban', '8badf00d'], ['urban', '31415926'], ['penthouse', '8badf00d'], ['penthouse', '1234abcd'],
   ['desert', '8badf00d'], ['meadow', '8badf00d'], ['canyon', '31415926'], ['farmland', '8badf00d']
 ];
+if (lib.option('biomes')) CASES = CASES.filter(function (c) { return lib.option('biomes').split(',').indexOf(c[0]) >= 0; });
+if (!CASES.length) { console.error('no such case'); process.exit(2); }
 var SIZES = [[1600, 900], [2560, 1080]];
 
 /* what the world is made of, in a form that compares with === (runs in the page).
