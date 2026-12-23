@@ -76,6 +76,9 @@ T = {
   'flora_f': ('flower_stinkkruid', r'flower_stinkkruid_[abd]_LOD0', 0, {'clump': (4, .18, .10), 'up': 13, 'px': 512, 'spp': 64}),
   'fern_a': ('fern_02', r'fern_02_b$', 0, {'clump': (1, 0, 0), 'up': 14, 'px': 512, 'spp': 64}),
   'fern_b': ('fern_02', r'fern_02_c$', 0, {'clump': (1, 0, 0), 'up': 14, 'px': 512, 'spp': 64}),
+  'heath_a': ('heath', (260, .34, .30, 1.0, 3), 0, {'up': 13, 'px': 512, 'spp': 64}),
+  'heath_b': ('heath', (150, .22, .34, 1.0, 8), 0, {'up': 13, 'px': 512, 'spp': 64}),
+  'heath_c': ('heath', (330, .42, .24, 1.0, 11), 0, {'up': 13, 'px': 512, 'spp': 64}),
   # things to stand on a window sill
   'sill_a': ('potted_plant_04', '', 0, {'still': [('.', 0, 0, 0, 20, 1)]}),
   'sill_b': ('potted_plant_02', '', 0, {'still': [('.', 0, 0, 0, 40, .52)]}),
@@ -100,6 +103,7 @@ SETS = {
   'sill':  ([['sill_' + c for c in r] for r in ('abcd', 'efgh', 'ijkl', 'mnop')], 2048, 2048),
   'grass': ([['grass_a', 'grass_b', 'grass_c'], ['grass_d', 'grass_e', 'grass_f']], 2048, 1024),
   'flora': ([['flora_a', 'flora_b', 'flora_c'], ['flora_d', 'flora_e', 'flora_f']], 2048, 1024),
+  'heath': ([['heath_a', 'heath_b', 'heath_c']], 2048, 512),
   'fern':  ([['fern_a', 'fern_b']], 1024, 256),
   'palm':  ([['palm_a', 'palm_b', 'palm_c', 'palm_d']], 2048, 1024),
   'acacia': ([['acacia_a'], ['acacia_b', 'acacia_c']], 2048, 2048),
@@ -114,7 +118,7 @@ SETS = {
 }
 # gain: the scan's colour corrected; needle: how much greener than red a leaf is
 # light: a sward is lit as deep as it is; the ground it stands on is painted as if flat
-GRADE = {'flora': {'petal': 1, 'light': 1.7}, 'grass': {'even': .40, 'lum': .10}, 'fern': {'light': 1.5}, 'fir': {'light': 1.6}, 'pine': {'light': 1.5}}
+GRADE = {'heath': {'bells': 1, 'light': 1.35}, 'flora': {'petal': 1, 'light': 1.7}, 'grass': {'even': .40, 'lum': .10}, 'fern': {'light': 1.5}, 'fir': {'light': 1.6}, 'pine': {'light': 1.5}}
 GROUPS = 'rltbfk'          # right, left, top, bottom, front, back
 
 
@@ -124,11 +128,11 @@ def render(models, work, names):
     for name in names:
         t0 = time.time()
         model, start, turn, opt = T[name]
-        if model == 'palm':
+        if model in ('palm', 'heath'):
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-            import palm
+            import palm, heath
             bpy.ops.wm.open_mainfile(filepath=os.path.join(models, 'shrub_03', 'm.blend'), use_scripts=False)     # only for its scene: an empty one writes no passes
-            palm.grow(bpy, *start); start = 'palm'; bpy.context.view_layer.update()
+            dict(palm=palm, heath=heath)[model].grow(bpy, *start); start = model; bpy.context.view_layer.update()
         else: bpy.ops.wm.open_mainfile(filepath=os.path.join(models, model, 'm.blend'), use_scripts=False)
         sc = bpy.context.scene
         keep = [o for o in bpy.data.objects if o.type == 'MESH' and (re.match(start, o.name) if opt.get('clump') else o.name.startswith(start))
@@ -319,6 +323,8 @@ def pack(work, out, names):
                     pet = np.clip((np.maximum(rg, bg) - .98) / .14, 0, 1) * np.clip((lu - .07) / .08, 0, 1)
                     pet = np.maximum(pet, np.clip((lu - .30) / .12, 0, 1) * np.clip((bg - .35) / .2, 0, 1)); M = np.minimum(1, M + 1) * (1 - pet)
                     petals.append((C * (pet * A)[..., None]).sum((0, 1)) / max((pet * A).sum(), 1e-3))
+                if 'bells' in g:       # all that is not leaf is flower
+                    pet = 1 - M; petals.append((C * (pet * A)[..., None]).sum((0, 1)) / max((pet * A).sum(), 1e-3))
                 if 'lum' in g: C = C * (g['lum'] / max(float((C @ lumw)[A > .6].mean()), 1e-3))
                 C = C * np.array(g.get('gain', [1, 1, 1]), np.float32)
                 col[y_:y_ + h_, x:x + w_] = C; al[y_:y_ + h_, x:x + w_] = A

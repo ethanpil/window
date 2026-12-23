@@ -1,55 +1,48 @@
 /* ---------- terrain ---------- */
-/* An even grid wastes vertices on the horizon and starves the foreground, so
-   the terrain's is warped: about a metre across near the window, tens of
-   metres out. u runs -1..1 across the grid. */
-var TERRAIN_SIZE = 4800;
-function terrainWarp(u) {
-  var a = Math.abs(u);
-  return (u < 0 ? -1 : 1) * (0.028 * a + 0.972 * a * a * a) * TERRAIN_SIZE * 0.5;
-}
-/* the grid's spacing d metres out, on a grid of seg cells a side. Shapes
-   that must read on every tier (a mesa's cliff) size themselves for the
-   coarsest, so the land is the same on all of them. */
-function terrainCellAt(d, seg) {
-  var a = Math.cbrt(d / (0.972 * TERRAIN_SIZE * 0.5));
-  return (0.028 + 2.916 * a * a) * TERRAIN_SIZE / seg;
-}
+/* The ground is a fan in front of the window, not a square round it: nothing
+   behind the glass is ever seen. Its hub is FAN.z behind the window, its rows
+   spread with distance (a third of a metre apart at the sill, a few in the
+   hundred further out), its columns are bearings, wide enough for the widest
+   screen. Past its edges the ground is still there to be asked about (H),
+   only not drawn. */
+var FAN = { z: 10, half: 1.17, r0: 6, r1: 2410, k: 4.888, c: 60 / 4.888 };
+function fanRadius(v) { return (FAN.r0 + FAN.c) * Math.exp(FAN.k * v) - FAN.c; }
+/* the spacing of the rows d metres out, with n of them. Shapes that must read
+   on every tier (a mesa's cliff) size themselves for the coarsest, so the
+   land is the same on all of them. */
+function terrainCellAt(d, n) { return (d + FAN.c) * FAN.k / n; }
 
 function buildTerrain(scene, P, R, U, H) {
-  var SEG = Q().grid;
-  var pos = [], idx = [], i, j;
-  var axis = [];
-  for (i = 0; i <= SEG; i++) axis.push(terrainWarp((i / SEG) * 2 - 1));
-  for (j = 0; j <= SEG; j++) {
-    for (i = 0; i <= SEG; i++) {
-      var x = axis[i], z = axis[j];
-      pos.push(x, H(x, z), z);
+  var NA = Q().fan[0], NR = Q().fan[1], W = NA + 1, i, j;
+  var pos = new Float32Array(W * (NR + 1) * 3), idx = new (W * (NR + 1) < 65536 ? Uint16Array : Uint32Array)(NA * NR * 6), sn = [], cs = [], n = 0;
+  for (i = 0; i <= NA; i++) { var th = (i / NA * 2 - 1) * FAN.half; sn.push(Math.sin(th)); cs.push(Math.cos(th)); }
+  for (j = 0; j <= NR; j++) {
+    var r = fanRadius(j / NR);
+    for (i = 0; i <= NA; i++) {
+      var x = sn[i] * r, z = FAN.z - cs[i] * r;
+      pos[n++] = x; pos[n++] = H(x, z); pos[n++] = z;
     }
   }
-  for (j = 0; j < SEG; j++) {
-    for (i = 0; i < SEG; i++) {
-      var a = j * (SEG + 1) + i, b = a + 1, c = a + SEG + 1, d = c + 1;
-      idx.push(a, c, b, b, c, d);
+  for (j = 0, n = 0; j < NR; j++) {
+    for (i = 0; i < NA; i++) {
+      var a = j * W + i, b = a + 1, c = a + W, d = c + 1;
+      idx[n++] = a; idx[n++] = b; idx[n++] = c; idx[n++] = b; idx[n++] = d; idx[n++] = c;
     }
   }
   var geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setIndex(idx);
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
-  /* a sampler of the mesh itself, bilinear across the warped grid: from here on,
+  /* a sampler of the mesh itself, bilinear across the fan: from here on,
      anything placed on the ground uses this, so a tree at 300 m sits on the
      surface you can see rather than on a bump the mesh never drew */
-  (function () {
-    var find = function (v) { var lo = 0, hi = SEG; while (hi - lo > 1) { var m = (lo + hi) >> 1; if (axis[m] <= v) lo = m; else hi = m; } return lo; };
-    App.Hm = function (x, z) {
-      if (x <= axis[0] || x >= axis[SEG] || z <= axis[0] || z >= axis[SEG]) return H(x, z);
-      var i = find(x), j = find(z);
-      var tx = (x - axis[i]) / (axis[i + 1] - axis[i]), tz = (z - axis[j]) / (axis[j + 1] - axis[j]);
-      var a = pos[(j * (SEG + 1) + i) * 3 + 1], b = pos[(j * (SEG + 1) + i + 1) * 3 + 1];
-      var c = pos[((j + 1) * (SEG + 1) + i) * 3 + 1], d = pos[((j + 1) * (SEG + 1) + i + 1) * 3 + 1];
-      return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
-    };
-  })();
+  App.Hm = function (x, z) {
+    var dz = FAN.z - z, r = Math.sqrt(x * x + dz * dz);
+    var u = (Math.atan2(x, dz) / FAN.half + 1) * 0.5 * NA, v = Math.log((r + FAN.c) / (FAN.r0 + FAN.c)) / FAN.k * NR;
+    if (!(u >= 0 && u < NA && v >= 0 && v < NR)) return H(x, z);
+    var i = Math.floor(u), j = Math.floor(v), tx = u - i, tz = v - j, o = (j * W + i) * 3 + 1, q = o + W * 3;
+    return (pos[o] * (1 - tx) + pos[o + 3] * tx) * (1 - tz) + (pos[q] * (1 - tx) + pos[q + 3] * tx) * tz;
+  };
   var CP = cityPlan(P);
   var TKt = P.terrainKind || P.biome.terrain;
   var desertK = TKt === 'dunes' ? (P.erg ? 1 : 2) : 0, DU = (desertK === 1 && P.dune) || {};
@@ -70,6 +63,9 @@ function buildTerrain(scene, P, R, U, H) {
        brown touched with purple, not a purple wash */
     uCoverCol: { value: P.terrainKind === 'skyline' ? new THREE.Color('#3b3c3e') : new THREE.Color(P.grass.cb || P.grass.base)
       .lerp(new THREE.Color(P.grass.ct || P.grass.tip), P.coverStyle === 'heather' ? 0.32 : 0.62) },
+    /* a moor's mosaic (heathAt, moorYear): heather and whether there is any, and what stands between */
+    uHeath: { value: (function () { var c = new THREE.Color(moorYear(P)[1]); return new THREE.Vector4(c.r, c.g, c.b, P.coverStyle === 'heather' ? 1 : 0); })() },
+    uBent: { value: new THREE.Color(moorYear(P)[2]) }, uBilb: { value: new THREE.Color(moorYear(P)[3]) }, uHeathP: { value: (P.terrainSeed % 628) / 100 },
     uWindDir: U.uWindDir, uWind: U.uWind,
     /* flowers too small to draw past twenty metres or so still colour the
        field: the species' colours, speckled where their patches are */
@@ -82,7 +78,7 @@ function buildTerrain(scene, P, R, U, H) {
     uCoverK: { value: clamp((P.coverCount || 0) / 26000, 0, 1) },
     /* a heather moor is a carpet of bushes: the drawn ones are too few to
        hide the ground, so close in the ground takes their colour too */
-    uCoverNear: { value: P.coverStyle === 'heather' ? 0.6 : 0.0 },
+    uCoverNear: { value: P.coverStyle === 'heather' ? 0.8 : 0.0 },
     /* farmed country: fields, hedge lines and woods drawn into the far ground */
     uPatch: { value: P.biome.farmed ? 1.0 : 0.0 },
     uDryC: { value: new THREE.Color(P.grass.dry) },

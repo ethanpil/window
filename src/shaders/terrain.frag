@@ -24,6 +24,9 @@ vec4 duneG(vec2 p, out float y){
   vec2 gr = g * vec2(hu * uDuneA.z - hv * uDuneA.w, hu * uDuneA.w + hv * uDuneA.z) + A * y * dg * p / d;
   return vec4(A * y * g, gr, ph);
 }
+uniform vec4 uHeath; uniform vec3 uBent, uBilb; uniform float uHeathP;
+/// heathAt() in the script
+float heathF(vec2 p){ return sin(p.x * 0.071 + 1.7 * sin(p.y * 0.053 + uHeathP)) + sin(p.y * 0.088 + 1.4 * sin(p.x * 0.061 + 2.0 * uHeathP)) + 0.7 * sin(p.x * 0.19 - p.y * 0.15 + uHeathP) + 0.45; }
 uniform float uPathW, uPathX, uPathZ, uPathBend, uPathPh, uPathBend2, uPathK2, uPathPh2, uPathGauge, uRoad;
 uniform vec2 uPathDir; uniform vec3 uPathCol; uniform vec4 uClear;
 uniform vec2 uWindDir; uniform float uWind, uFlwK; uniform vec3 uFlw0, uFlw1, uFlw2;
@@ -109,14 +112,22 @@ void main(){
   float dC = length(uCamPos - vW);
   float handover = smoothstep(11.0, 34.0, dC);
   float grows = uCoverK * smoothstep(uCoverMinY - 0.2, uCoverMinY + 0.3, vW.y) * (1.0 - smoothstep(uPlantY.x, uPlantY.y, vW.y + 6.0 * (c2.g - cM.g)));
-  c = mix(c, uCoverCol * (0.72 + 0.5 * c.g), max(handover * 0.62, uCoverNear) * grows);
+  vec3 cover = uCoverCol * (0.72 + 0.5 * c.g), sheen = uTip;
+  if (uHeath.w > 0.5) {
+    /// ragged at the edges, and beyond a few hundred metres in broader drifts
+    float hf = heathF(vW.xz) + (c0.g - c2.g) * 9.0 + (fine.g - 0.5) * 1.2, tone = 0.62 + 0.9 * c0.g + 0.4 * (fine.g - 0.4);
+    hf = mix(hf, (c2.g - cM.g) * 16.0 + 0.5, smoothstep(120.0, 420.0, length(vW.xz)) * 0.7);
+    cover = mix(mix(uBent, uBilb, smoothstep(-0.7, -1.7, hf) * 0.75), uHeath.rgb, smoothstep(-0.25, 0.25, hf)) * tone;
+    sheen = cover * 1.12;
+  }
+  c = mix(c, cover, max(handover * 0.62, uCoverNear) * grows);
   /// Past the blades the field is still alive: where a gust lays the grass
   /// over, the paler undersides and tips catch the light at a glancing
   /// angle, in the same patches that sweep the near blades.
   float graze = 1.0 - smoothstep(0.06, 0.45, abs(normalize(uCamPos - vW).y));
   float fieldK = grows * handover;
   float gw = gustWave(vW.xz, uWindDir, uTime, 0.061, 0.62, 2.1);
-  c = mix(c, uTip * 1.05, fieldK * graze * 0.28 * (0.5 + 0.5 * gw) * clamp(0.35 + 0.6 * uWind, 0.0, 1.0));
+  c = mix(c, sheen * 1.05, fieldK * graze * 0.28 * (0.5 + 0.5 * gw) * clamp(0.35 + 0.6 * uWind, 0.0, 1.0));
   /// flowers past drawing range: a speckle of their colours in patches,
   /// which blurs to a tint once a speckle is smaller than a pixel
   float fFull = max(uFlwK - 1.0, 0.0);       /// a field of nothing but flowers
@@ -149,7 +160,7 @@ void main(){
     c = mix(c, uWoodCol * (0.75 + 0.5 * c2.g), pk * max(hedgeL * 0.75, wood * 0.85));
   }
   float far = smoothstep(30.0, 240.0, length(vW.xz));
-  c = mix(c, mix(c, uTip * 0.82, 0.35), far);
+  c = mix(c, mix(c, sheen * 0.82, 0.35), far);
   /// bumpiness close in. Sampled unconditionally — inside a branch the mip
   /// level is undefined and some drivers pick a different one every frame.
 #ifdef SCAN
@@ -423,7 +434,10 @@ void main(){
     vec3 sgS = sign(det) * (dFdx(saltH) * r1 + dFdy(saltH) * r2);
     N2 = normalize(mix(N2, normalize(abs(det) * vN - sgS), 0.8 * step(1e-9, abs(det))));
   }
-  c = mix(c, uHigh, smoothstep(uSnowLine, uSnowLine + 34.0, vW.y) * (1.0 - smoothstep(0.30, 0.62, slope)));
+  /// the high snow: it reaches furthest down in the gullies and on the
+  /// ledges, and the steep ribs between stand clear of it
+  float hiS = vW.y - uSnowLine + (c2.g - cM.g) * 90.0 + (cM.g - 0.5) * 60.0 + (0.34 - slope) * 80.0;
+  c = mix(c, uHigh, smoothstep(0.0, 14.0, hiS) * (1.0 - smoothstep(0.44, 0.60, slope + (c2.g - cM.g) * 0.6)));
   /// The canyon's inner channel, on the same curve as the heightfield,
   /// drawn here rather than cut into a mesh too coarse to hold it: a
   /// river of silty water with bars of pale sand and gravel standing in

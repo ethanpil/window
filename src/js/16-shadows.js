@@ -262,7 +262,7 @@ function bakeAO(N, hg, sx, sz, casters) {
     for (k = -R; k <= R; k++) acc2 += tmp[Math.min(N - 1, Math.max(0, j + k)) * N + i];
     bl[j * N + i] = acc2 / W;
   }
-  for (k = 0; k < N * N; k++) ao[k] = 1 - 0.45 * smoothstep(0.2, 3.0, bl[k] - hg[k]);
+  for (k = 0; k < N * N; k++) ao[k] = 1 - 0.45 * smoothstep(0.2, 3.0, bl[k] - hg[k]) - 0.25 * smoothstep(3, 14, bl[k] - hg[k]);
   /* a soft disc of contact shadow under every caster, wider than its crown */
   for (k = 0; k < casters.length; k++) {
     var c = casters[k], rr = Math.max(c[3], 0.6) * 1.5, str = 0.4 * (c[4] == null ? 1 : Math.min(c[4], 1));

@@ -1,5 +1,5 @@
 attribute vec3 iPos; attribute vec4 iAttr, iRect; attribute vec3 iTint;
-uniform float uTime, uWind, uGust, uFogDensity, uShadow, uSway, uSnow; uniform vec2 uFar;
+uniform float uTime, uWind, uGust, uFogDensity, uShadow, uSway, uSnow; uniform vec2 uFar; uniform float uBury;
 uniform vec2 uWindDir; uniform vec3 uCamPos, uSunCol, uAmbCol, uFogCol, uSunDir;
 varying vec2 vUv; varying vec4 vHz; varying vec3 vSun, vSunCol, vUp, vSide, vDown, vTint; varying vec2 vFlut;
 #ifndef NEAR
@@ -12,7 +12,7 @@ void main(){
   float size = iAttr.x;
 #ifdef NEAR
   float dCam = length(iPos - cameraPosition), gone = smoothstep(uFar.x, uFar.y, dCam);
-  size *= (1.0 - gone) * (1.0 - 0.75 * smoothstep(0.12, 0.55, uSnow));
+  size *= (1.0 - gone) * (1.0 - uBury * smoothstep(0.12, 0.55, uSnow));
 #endif
   float wide = abs(iAttr.y), flip = sign(iAttr.y), ph = iAttr.z;
   vec3 toCam = normalize(vec3(uCamPos.x - iPos.x, 0.0, uCamPos.z - iPos.z));

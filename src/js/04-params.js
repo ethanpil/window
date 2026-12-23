@@ -733,10 +733,10 @@ var VFOV = 52, PITCH = 0.02;
 /* Detail is a setting, not a guess. "auto" measures a few seconds of real frame
    time and settles on a tier; you can also pin one. */
 var QUALITY = [
-  { name: 'low',    grid: 96,   grassMul: 0.45, segs: 3, tex: 256, pixel: 0.85, propMul: 0.60, precipMul: 0.6, post: false },
-  { name: 'medium', grid: 132, grassMul: 0.85, segs: 3, tex: 256, pixel: 1.15, propMul: 0.85, precipMul: 0.85 , post: true, ss: 1.15 },
-  { name: 'high',   grid: 180, grassMul: 1.45, segs: 4, tex: 512, pixel: 1.55, propMul: 1.10, precipMul: 1.1 , post: true, ss: 1.5 },
-  { name: 'ultra',  grid: 244, grassMul: 2.30, segs: 5, tex: 512, pixel: 2.00, propMul: 1.40, precipMul: 1.3 , post: true, ss: 1.5 }
+  { name: 'low',    grid: 96,  fan: [150, 140],  grassMul: 0.45, segs: 3, tex: 256, pixel: 0.85, propMul: 0.60, precipMul: 0.6, post: false },
+  { name: 'medium', grid: 132, fan: [210, 190], grassMul: 0.85, segs: 3, tex: 256, pixel: 1.15, propMul: 0.85, precipMul: 0.85 , post: true, ss: 1.15 },
+  { name: 'high',   grid: 180, fan: [300, 260], grassMul: 1.45, segs: 4, tex: 512, pixel: 1.55, propMul: 1.10, precipMul: 1.1 , post: true, ss: 1.5 },
+  { name: 'ultra',  grid: 244, fan: [400, 340], grassMul: 2.30, segs: 5, tex: 512, pixel: 2.00, propMul: 1.40, precipMul: 1.3 , post: true, ss: 1.5 }
 ];
 function Q() { return QUALITY[App.qTier == null ? 1 : App.qTier]; }
 

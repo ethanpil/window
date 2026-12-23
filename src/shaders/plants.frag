@@ -41,7 +41,10 @@ void main(){
   vec3 w = vSun * vSun, c = lin(t.rgb);
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(c, vTint * lum / uLeafL, B.b * uLeafK);
-#ifdef PETAL
+#ifdef BELLS
+  /// flowers too small to tell from the leaves by the pixel: both take their own colour outright
+  c = mix(c, lum * mix(uPetal / uPetalL, vTint / uLeafL, B.b), 0.94);
+#elif defined(PETAL)
   c = mix(c, uPetal * lum / uPetalL, (1.0 - B.b) * 0.92);
 #endif
   float front = w.x * (vSun.x > 0.0 ? A.r : A.g) + w.y * (vSun.y > 0.0 ? A.b : under) + w.z * max(sign(vSun.z), 0.0) * B.r;

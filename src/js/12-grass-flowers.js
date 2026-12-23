@@ -119,6 +119,8 @@ function buildGrass(scene, P, R, U, H) {
     return hm;
   };
   var sward = buildTurf(scene, P, U, H, ok);
+  var heathery = sward ? null : buildHeath(scene, P, U, H, ok);
+  if (heathery && heathery[0]) { sward = heathery[0]; if (heathery[1]) (App.flowerMeshes = App.flowerMeshes || []).push(heathery[1]); }
   if (sward) { App.grass = sward; App.grassMax = sward.geometry.instanceCount; return; }
   var guard = 0;
   while (n < COUNT && guard < COUNT * 12) {
@@ -241,7 +243,7 @@ function buildGrass(scene, P, R, U, H) {
 /* ---------- flowers ---------- */
 function buildFlowers(scene, P, R, U, H) {
   if (!P.flowerCount) return;
-  App.flowerMeshes = [];
+  App.flowerMeshes = App.flowerMeshes || [];
   var perSpecies = Math.floor(P.flowerCount / P.species.length);
   for (var si = 0; si < P.species.length; si++) {
     var sp = P.species[si];

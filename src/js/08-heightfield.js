@@ -15,6 +15,14 @@ function ridged(x, y, s, oct) {
    gentle off the trough, level at the brink) and falls straight down the slip
    face over the rest. The terrain shader's duneG() is the same sum, term for
    term, so the light can follow crests the mesh is too coarse to draw. */
+/* The relief that frost and water cut in a mountainside whose slope runs
+   across x: fins and gullies down the fall line, broken by crags. 0 at the
+   bottom of the gullies, 1 on the crests of the fins; its mean is a half. */
+function crags(x, z, s) {
+  var w = 34 * fbm2(z * 0.016, x * 0.016, s + 3, 3);
+  var fins = ridged((z + w) * 0.021, (x - w) * 0.0052, s, 4), lumps = ridged(x * 0.026 + 3.1, (z + w) * 0.026, s + 57, 4);
+  return clamp(0.5 + (fins * 0.6 + lumps * 0.4 - 0.47) * 1.9, 0, 1);
+}
 /* bed colours: deep red, orange, salmon, buff, cream, chocolate, mauve */
 var BED_COLS = ['#93472b', '#ad6038', '#bf8458', '#c6a47c', '#cdb998', '#6e3c26', '#83605a'];
 /* The beds of rock (P.beds, see buildParams) laid between their floor and
@@ -108,7 +116,7 @@ function makeHeightField(P) {
       var m = fbm2(x * 0.0026, z * 0.0026, s + 7, 3) - (1 - smoothstep(260, 520, d)) * 0.8;
       /* the noise climbs about 0.0026 a metre: a cliff two and a half grid
          cells across, never less than 15 m */
-      var w = clamp(Math.max(terrainCellAt(d, QUALITY[0].grid) * 2.5, 15) * 0.0026, 0.04, 0.3);
+      var w = clamp(Math.max(terrainCellAt(d, QUALITY[0].fan[1]) * 2.5, 15) * 0.0026, 0.04, 0.3);
       var top = smoothstep(0.16, 0.16 + w, m);
       var apron = smoothstep(0.16 - w * 3, 0.16, m);
       h += mesa * (top * 0.86 + apron * apron * 0.14) + top * fbm2(x * 0.01, z * 0.01, s + 9, 2) * mesa * 0.03;
@@ -131,10 +139,25 @@ function makeHeightField(P) {
          or the house seems to hang over the water */
       return Math.min(c, -12 - (P.eyeH || 0) * 3 - Math.abs(x) * 0.1);
     };
+    /* the face, from the sea up: beds of rock, each a steep step with a ledge
+       on it, cut into buttresses and clefts */
+    var beds = [[0, 0], [0.10, 0.05], [0.24, 0.34], [0.36, 0.39], [0.50, 0.68], [0.64, 0.74], [0.84, 0.975], [1, 1]];
+    var cliffFace = function (t) {
+      for (var k = 1; k < beds.length; k++) if (t <= beds[k][0]) {
+        var u = (t - beds[k - 1][0]) / (beds[k][0] - beds[k - 1][0]);
+        return beds[k - 1][1] + (beds[k][1] - beds[k - 1][1]) * u;
+      }
+      return 1;
+    };
     return function (x, z) {
       var d = Math.sqrt(x * x + z * z);
       var c = coastAt(x);
-      var lip = smoothstep(c - 6, c + 2, z);              /* 1 on the clifftop, 0 out at sea */
+      /* 1 on the clifftop, 0 out at sea */
+      var lip = 0;
+      if (z > c - 40) {
+        var cut = 9 * (ridged(x * 0.034 + z * 0.012, z * 0.034, s + 211, 3) - 0.62) + 2.2 * fbm2(x * 0.16, z * 0.16, s + 212, 2);
+        lip = z > c + 14 ? 1 : cliffFace(clamp((z - (c - 9 + Math.min(cut, 2))) / (9 + drop2 * 0.12), 0, 1));
+      }
       var h = -drop2 * (1 - lip);
       h += fbm2(x * 0.02, z * 0.02, s, 3) * 1.4 * lip * smoothstep(3, 26, d);
       h += fbm2(x * 0.006, z * 0.006, s + 13, 2) * 4.0 * lip * smoothstep(2, 34, d);
@@ -407,6 +430,9 @@ function makeHeightField(P) {
       var vs = Math.abs(x - P.valleyX + fbm2(z * 0.004, 7.7, s + 5, 2) * P.valleyW * 0.6);
       var wallUp = smoothstep(P.valleyW, P.valleyW * 3.2, vs) * (0.55 + 0.45 * ridged(x * 0.006, z * 0.006, s + 61, 3));
       h += wallUp * pk * P.valleyLift * smoothstep(12, 90, d);
+      /* fins and gullies on the steep ground, deeper the higher it stands */
+      var up = smoothstep(P.valleyW * 1.15, P.valleyW * 2.6, vs) * smoothstep(40, 160, d);
+      if (up > 0) h += (crags(x, z, s + 401) - 0.45) * (16 + 0.24 * pk) * up;
       return h;
     };
   }
@@ -419,6 +445,7 @@ function makeHeightField(P) {
       var wall = smoothstep(ch * 0.45, ch * 1.3, ax);
       var rough = 0.55 + 0.45 * ridged(x * 0.0045 + 1.7, z * 0.0045, s, 4);
       var h = wall * wh * rough * ramp;
+      if (wall > 0.02) h += (crags(x, z, s + 401) - 0.45) * (14 + 0.24 * wh) * ramp * smoothstep(0.02, 0.6, wall);
       h -= 5.5 * smoothstep(16, 70, d) * (1 - wall);        /* the channel floor */
       h += fbm2(x * 0.016, z * 0.016, s + 31, 3) * 3.2 * ramp;
       h += Math.pow(ridged(x * 0.004, z * 0.004, s + 91, 4), 1.3) * wh * 0.75 * smoothstep(330, 780, d);

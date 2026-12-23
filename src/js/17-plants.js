@@ -40,6 +40,7 @@ function plantsFor(P) {
     if (set && want.indexOf(set) < 0) want.push(set);
   });
   if (MANIFEST.plants && MANIFEST.plants.grass && turfed(P)) want.push('grass');
+  if (MANIFEST.plants && MANIFEST.plants.heath && MANIFEST.plants.grass && P.coverStyle === 'heather' && P.coverCount) want.push('heath', 'grass');
   if (MANIFEST.plants && MANIFEST.plants.fern && FERNY[P.biomeKey] && !leafless(P)) want.push('fern');
   if (MANIFEST.plants && MANIFEST.plants.flora && P.flowerCount) want.push('flora');
   return want.reduce(function (a, set) { return a.concat(plantKeys(set)); }, []);
@@ -102,7 +103,7 @@ function buildPlants(scene, P, U, kind, items, opts) {
 
 /* The card every plant shares. o: sway, k (leafK), bands up the card; near:
    ground cover, which leans back to be looked down on, sinks in snow and thins
-   out from o.far[0] to o.far[1] metres; petal: the colour its flowers take. */
+   out from o.far[0] to o.far[1] metres; bury: how much of it deep snow hides; petal: the colour its flowers take. */
 function plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, o) {
   var quad = new THREE.PlaneGeometry(1, 1, 1, o.bands || 1); quad.translate(0, 0.5, 0);
   var geo = new THREE.InstancedBufferGeometry();
@@ -116,13 +117,14 @@ function plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, o) {
   var defs = {};
   if (o.near) defs.NEAR = 1;
   if (o.petal) defs.PETAL = 1;
+  if (o.bells) defs.BELLS = 1;
   var mat = new THREE.ShaderMaterial({
     defines: defs,
     uniforms: {
       uTime: U.uTime, uWind: U.uWind, uGust: U.uGust, uWindDir: U.uWindDir,
       uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol, uFogCol: U.uFogCol,
       uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uShadow: U.uShadow, uShadowMap: U.uShadowMap, uShadowOrigin: U.uShadowOrigin, uShadowScale: U.uShadowScale,
-      uSnow: U.uSnow, uCamPos: U.uCamPos, uSway: { value: o.sway }, uFar: { value: new THREE.Vector2(o.far ? o.far[0] : 0, o.far ? o.far[1] : 1) },
+      uSnow: U.uSnow, uCamPos: U.uCamPos, uSway: { value: o.sway }, uBury: { value: o.bury || 0.75 }, uFar: { value: new THREE.Vector2(o.far ? o.far[0] : 0, o.far ? o.far[1] : 1) },
       uMap: { value: M.map }, uLit: { value: M.lit }, uLit2: { value: M.lit2 },
       uTexel: { value: new THREE.Vector2(img.naturalWidth || img.width, img.naturalHeight || img.height) },
       uLeafK: { value: lum(M.sheet.leaf) > 0.004 ? o.k : 0 }, uLeafL: { value: lum(M.sheet.leaf) },
@@ -143,7 +145,54 @@ function plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, o) {
 /* ---------- the sward ----------
    Grass as clumps of a scanned one, in place of single blades: a few thousand
    cards for what took tens of thousands of blades. Which places have it: plain
-   grass; crops, lavender, heather and reeds are still grown blade by blade. */
+   grass; crops, lavender and reeds are still grown blade by blade. */
+/* A moor is a mosaic: heather in cushions that run together, and between them
+   bleached moor grass and the green of bilberry. heathAt says which stands at
+   x,z (above 0, heather); the terrain shader's heathF is the same sum, so the
+   ground goes on in the same patches past the last plant. */
+function heathAt(P, x, z) {
+  var p = (P.terrainSeed % 628) / 100;
+  return Math.sin(x * 0.071 + 1.7 * Math.sin(z * 0.053 + p)) + Math.sin(z * 0.088 + 1.4 * Math.sin(x * 0.061 + 2 * p)) + 0.7 * Math.sin(x * 0.19 - z * 0.15 + p) + 0.45;
+}
+var MOOR_YEAR = {
+  /* bells, heather seen from afar, moor grass, bilberry */
+  summer: ['#b99cb4', '#75626b', '#85845f', '#5f6b43'],
+  autumn: ['#9c8486', '#6d5b56', '#9a8a63', '#7a5f46'],
+  winter: ['#84715c', '#65574a', '#a1946f', '#6a6748'],
+  spring: ['#83775f', '#666149', '#8d8b61', '#66743f']
+};
+function moorYear(P) { return MOOR_YEAR[P.seasonKey] || MOOR_YEAR.summer; }
+function buildHeath(scene, P, U, H, ok) {
+  var M = P.coverStyle === 'heather' ? setMaps('heath') : null, G = M && setMaps('grass');
+  if (!G) return null;
+  var HR = RNG(P.base + '/build/heath' + (P.nonce ? '/' + P.nonce : '')), Y = moorYear(P);
+  var lin = function (h) { return new THREE.Color(h).convertSRGBToLinear(); };
+  var kinds = [
+    { M: M, want: P.coverCount * Q().grassMul / 15, h: 1.5, a: lin(P.seasonKey === 'winter' ? '#584a30' : '#4f5a2e'), b: lin('#6d6a3a'), o: { sway: 0.2, k: 0.7, petal: lin(Y[0]), tile: 0, bells: true } },
+    { M: G, want: P.coverCount * Q().grassMul / 22, h: 1.35, a: lin(Y[2]), b: lin(Y[3]), o: { sway: 0.5, k: 0.9 } }
+  ];
+  return kinds.map(function (K, ki) {
+    var want = Math.round(K.want), n = 0, guard = 0, reach = 38, tiles = K.M.sheet.tiles, c = new THREE.Color();
+    var iPos = new Float32Array(want * 3), iAttr = new Float32Array(want * 4), iRect = new Float32Array(want * 4), iTint = new Float32Array(want * 3);
+    while (n < want && guard < want * 10) {
+      guard++;
+      var a = HR.range(-1.25, 1.25), r = 1.5 + Math.pow(HR.f(), 1.4) * reach, x = Math.sin(a) * r, z = -Math.cos(a) * r;
+      var u = HR.f(), v = HR.f(), w = HR.f(), t = HR.f(), f = heathAt(P, x, z) + (u - 0.5) * 0.7, hm = ok(x, z);
+      if (!hm || hm < 0.2 + 0.5 * w || (ki ? f > 0.1 : f < 0)) continue;
+      /* a cushion is lower at the edge of its patch */
+      var h = P.grassHeight * K.h * hm * (0.75 + 0.5 * v) * (ki ? 1 : 0.65 + 0.35 * smoothstep(0, 0.9, f));
+      var tile = tiles[ki ? [2, 3, 5, 0, 2, 3][Math.floor(t * 6)] % tiles.length : Math.floor(t * tiles.length)];
+      iPos[n * 3] = x; iPos[n * 3 + 1] = H(x, z) - h * (ki ? 0.10 : 0.22); iPos[n * 3 + 2] = z;
+      iAttr[n * 4] = h; iAttr[n * 4 + 1] = tile[4] * (ki ? clamp(0.8 / Math.max(h * tile[4], 0.05), 0.5, 1.2) : 1.15) * (w < 0.5 ? -1 : 1); iAttr[n * 4 + 2] = x * 1.1 + z * 0.9 + v * 2; iAttr[n * 4 + 3] = 1;
+      iRect.set(tile.slice(0, 4), n * 4);
+      c.copy(K.a).lerp(K.b, ki ? smoothstep(-0.9, -1.6, f) * 0.8 : v).multiplyScalar(0.85 + 0.3 * w);
+      iTint[n * 3] = c.r; iTint[n * 3 + 1] = c.g; iTint[n * 3 + 2] = c.b;
+      n++;
+    }
+    K.o.near = true; K.o.bury = 1; K.o.far = [reach * 0.62, reach]; K.o.bands = 2;
+    return n ? plantMesh(scene, U, K.M, n, iPos, iAttr, iRect, iTint, K.o) : null;
+  });
+}
 function turfed(P) {
   return !!(P.coverCount && (P.coverStyle || 'grass') === 'grass' && !P.crop && (!P.rowSpacing || P.biome.flowers === 'dense'));
 }
