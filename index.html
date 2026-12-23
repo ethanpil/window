@@ -3254,9 +3254,17 @@ function makeHeightField(P) {
       var c = coastAt(x);
       /* 1 on the clifftop, 0 out at sea */
       var lip = 0;
-      if (z > c - 40) {
+      /* how far inland, square to the coast: measured along z the side of a
+         headland, where the coast runs away from the window, was all but sheer
+         whatever its width, and the mesh drew it as evenly spaced fins */
+      var sl = (coastAt(x + 3) - coastAt(x - 3)) / 6, inl = (z - c) / (1 + (Math.sqrt(1 + sl * sl) - 1) * smoothstep(15, 50, d));
+      if (inl > -40) {
         var cut = 9 * (ridged(x * 0.034 + z * 0.012, z * 0.034, s + 211, 2) - 0.60) + 2.2 * (1 - smoothstep(50, 130, d)) * fbm2(x * 0.16, z * 0.16, s + 212, 2);      /* (further off the mesh would draw it as teeth) */
-        lip = z > c + 14 ? 1 : cliffFace(clamp((z - (c - 9 + Math.min(cut, 2))) / (9 + drop2 * 0.12), 0, 1));
+        /* the face leans out as far as the coarsest mesh needs to draw it, and
+           further off its ledges go */
+        var face0 = 9 + drop2 * 0.12, face = clamp(2.6 * terrainCellAt(d, QUALITY[0].fan[1]), face0, face0 + 24);
+        var u2 = clamp((inl + 9 + (face - face0) - Math.min(cut, 2)) / face, 0, 1), plain = smoothstep(face0, face0 + 9, face);
+        lip = inl > 14 ? 1 : cliffFace(u2) * (1 - plain) + u2 * u2 * (3 - 2 * u2) * plain;
       }
       var h = -drop2 * (1 - lip);
       h += fbm2(x * 0.02, z * 0.02, s, 3) * 1.4 * lip * smoothstep(3, 26, d);
@@ -6681,7 +6689,8 @@ function buildLandmark(scene, P, R, U, H, G) {
   /* How far a place falls short, in metres of slope: nought where the footprint
      is level enough (steeper, and the building is buried to the eaves on its
      uphill side); a corner in the water, or a buttress or hill in the way of its
-     upper half, is worse than any slope. Asked of the land itself, not the
+     upper half, is worse than any slope; each tree standing before it counts for
+     a few metres. Asked of the land itself, not the
      mesh, so the answer is the same at every level of detail. */
   var short = function (px, pz) {
     var lo = 1e9, hi = -1e9, bad = 0, top = G(px, pz) + sz * 0.6;
@@ -6691,6 +6700,13 @@ function buildLandmark(scene, P, R, U, H, G) {
       if (hi - lo > Math.max(2.5, sz * 0.2)) bad += hi - lo;
     }
     for (var t = 0.06; t < 0.95; t += 0.02) if (G(px * t, pz * t) > P.win.cy + (top - P.win.cy) * t) return bad + 1000;
+    var D = Math.sqrt(px * px + pz * pz), half = sz * 0.3;
+    for (var k = 0; k < App._shadows.length; k++) {
+      var tr = App._shadows[k], along = (tr[0] * px + tr[2] * pz) / D;
+      if (tr[5] < 3 || along < 2 || along > D - 2) continue;
+      var off = Math.abs(tr[0] * pz - tr[2] * px) / D;
+      if (off < half * along / D + tr[3] * 0.6 && G(tr[0], tr[2]) + tr[5] > P.win.cy + (top - P.win.cy) * along / D) bad += 3;
+    }
     return bad;
   };
   /* The first place with nothing against it, or the best of them: whether there

@@ -154,9 +154,17 @@ function makeHeightField(P) {
       var c = coastAt(x);
       /* 1 on the clifftop, 0 out at sea */
       var lip = 0;
-      if (z > c - 40) {
+      /* how far inland, square to the coast: measured along z the side of a
+         headland, where the coast runs away from the window, was all but sheer
+         whatever its width, and the mesh drew it as evenly spaced fins */
+      var sl = (coastAt(x + 3) - coastAt(x - 3)) / 6, inl = (z - c) / (1 + (Math.sqrt(1 + sl * sl) - 1) * smoothstep(15, 50, d));
+      if (inl > -40) {
         var cut = 9 * (ridged(x * 0.034 + z * 0.012, z * 0.034, s + 211, 2) - 0.60) + 2.2 * (1 - smoothstep(50, 130, d)) * fbm2(x * 0.16, z * 0.16, s + 212, 2);      /* (further off the mesh would draw it as teeth) */
-        lip = z > c + 14 ? 1 : cliffFace(clamp((z - (c - 9 + Math.min(cut, 2))) / (9 + drop2 * 0.12), 0, 1));
+        /* the face leans out as far as the coarsest mesh needs to draw it, and
+           further off its ledges go */
+        var face0 = 9 + drop2 * 0.12, face = clamp(2.6 * terrainCellAt(d, QUALITY[0].fan[1]), face0, face0 + 24);
+        var u2 = clamp((inl + 9 + (face - face0) - Math.min(cut, 2)) / face, 0, 1), plain = smoothstep(face0, face0 + 9, face);
+        lip = inl > 14 ? 1 : cliffFace(u2) * (1 - plain) + u2 * u2 * (3 - 2 * u2) * plain;
       }
       var h = -drop2 * (1 - lip);
       h += fbm2(x * 0.02, z * 0.02, s, 3) * 1.4 * lip * smoothstep(3, 26, d);

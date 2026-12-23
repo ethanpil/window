@@ -443,7 +443,8 @@ function buildLandmark(scene, P, R, U, H, G) {
   /* How far a place falls short, in metres of slope: nought where the footprint
      is level enough (steeper, and the building is buried to the eaves on its
      uphill side); a corner in the water, or a buttress or hill in the way of its
-     upper half, is worse than any slope. Asked of the land itself, not the
+     upper half, is worse than any slope; each tree standing before it counts for
+     a few metres. Asked of the land itself, not the
      mesh, so the answer is the same at every level of detail. */
   var short = function (px, pz) {
     var lo = 1e9, hi = -1e9, bad = 0, top = G(px, pz) + sz * 0.6;
@@ -453,6 +454,13 @@ function buildLandmark(scene, P, R, U, H, G) {
       if (hi - lo > Math.max(2.5, sz * 0.2)) bad += hi - lo;
     }
     for (var t = 0.06; t < 0.95; t += 0.02) if (G(px * t, pz * t) > P.win.cy + (top - P.win.cy) * t) return bad + 1000;
+    var D = Math.sqrt(px * px + pz * pz), half = sz * 0.3;
+    for (var k = 0; k < App._shadows.length; k++) {
+      var tr = App._shadows[k], along = (tr[0] * px + tr[2] * pz) / D;
+      if (tr[5] < 3 || along < 2 || along > D - 2) continue;
+      var off = Math.abs(tr[0] * pz - tr[2] * px) / D;
+      if (off < half * along / D + tr[3] * 0.6 && G(tr[0], tr[2]) + tr[5] > P.win.cy + (top - P.win.cy) * along / D) bad += 3;
+    }
     return bad;
   };
   /* The first place with nothing against it, or the best of them: whether there
