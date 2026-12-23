@@ -131,9 +131,9 @@ function govern(dt) {
   if (App.qTrial && App.qGood > 15) { App.qTrial = false; saveFound(tier, App.qCap); }
   /* smooth from the start at the lower tier: it was the machine. Smooth only
      later: the screen was let go, and the tiers above are worth another try */
+  if (App.qHeld && App.qHeld.at == null) App.qHeld.at = t;
   if (App.qHeld && App.qGood > 8) {
-    App.qHeld = false;
-    if (App.qSettle - App.qGood < 4) saveFound(tier, App.qCap); else App.qCap = topTier();
+    if (t - App.qGood - App.qHeld.at < 4) { App.qHeld = null; saveFound(tier, App.qCap); } else freeHold();
   }
   if (App.qTrial ? App.qSettle > 6 && App.qBad > 5 || App.qSettle > 40 && App.qGood < 5 : App.qSettle > 5 && slow && tier > 0) {
     /* 33 ms on the dot may be a screen held to 30 a second by a battery saver:
@@ -141,9 +141,9 @@ function govern(dt) {
        (above), which shows that it was the machine */
     var held = !App.qTrial && Math.abs(App.frameAvg - 33.35) < 0.7;
     App.qTrial = false;
+    App.qHeld = held ? { cap: App.qHeld ? App.qHeld.cap : App.qCap, at: null } : null;
     App.qCap = tier - 1;
     if (!held) saveFound(tier - 1, App.qCap);
-    App.qHeld = held;
     setTier(tier - 1, true);
   } else if (!App.qTrial && App.qChanges < 8 && tier < App.qCap && App.qGood > (App.frameAvg < 11 ? 5 : 14)) {
     App.qChanges++;
@@ -153,6 +153,9 @@ function govern(dt) {
   }
 }
 function saveFound(tier, cap, trying) { Prefs.set('qFound', [tier, cap, Date.now(), trying ? 1 : 0]); }
+
+/* back to the limit there was before the screen was held */
+function freeHold() { if (App.qHeld) { App.qCap = App.qHeld.cap; App.qHeld = null; } }
 
 /* the reader stepped in, or left: the trial says nothing either way */
 function pauseTrial(away) { if (App.qTrial) saveFound(App.qTier - 1, App.qCap, !away); }

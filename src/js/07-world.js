@@ -317,7 +317,7 @@ function start() {
   App.qTier = clamp(App.qAuto ? found[0] : Prefs.get('qTier', found[0]), 0, QUALITY.length - 1);
   App.qChanges = 0;
   App.qSettle = App.qGood = App.qBad = App.gaveBack = App.gov = 0;
-  App.qTrial = App.qHeld = false;
+  App.qTrial = false; App.qHeld = null;
   App.qWait = 6;
   App.pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 

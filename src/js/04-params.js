@@ -131,7 +131,7 @@ function isSceneCode(str) { return /^[0-9a-f]{16,}-[0-9a-f]{8}$/i.test(String(st
 function applyScene(code) {
   var d = decodeScene(code);
   if (!d || switching) return false;
-  endTrial(); App.qHeld = false;
+  endTrial(); freeHold();
   App.qAuto = d.qAuto; App.qTier = d.qTier; App.qChanges = d.qAuto ? 0 : 99;
   App.clearPanes = d.panes;
   App.pendingT = d.t;
