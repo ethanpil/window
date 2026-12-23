@@ -14,17 +14,18 @@
 var Assets = {
   img: {},        /* key -> {state: 'loading'|'ok'|'failed', p, data} */
   used: 0,
-  dead: 0,        /* failures in a row: after a few with no success, stop asking */
+  dead: 0,        /* failures: after a few with no success, stop asking for a minute */
+  deadAt: 0,
   got: 0,
   has: function (key) { return Object.prototype.hasOwnProperty.call(MANIFEST.files, key); },
   url: function (key) { return 'assets/' + key + '?v=' + MANIFEST.files[key]; },
   /* fetch one file; the promise always resolves, true if it can be used */
   load: function (key) {
     var A = Assets, e = A.img[key];
-    if (!A.has(key) || (!A.got && A.dead > 3)) return Promise.resolve(false);
+    if (!A.has(key) || (!A.got && A.dead > 3 && Date.now() - A.deadAt < 60000)) return Promise.resolve(false);
     if (e && e.state !== 'failed') { e.at = ++A.used; return e.p; }
     e = A.img[key] = { state: 'loading', at: ++A.used, data: null };
-    var done = function (data) { e.data = data; e.state = data ? 'ok' : 'failed'; if (data) A.got++; else A.dead++; return !!data; };
+    var done = function (data) { e.data = data; e.state = data ? 'ok' : 'failed'; if (data) A.got++; else { A.dead++; A.deadAt = Date.now(); } return !!data; };
     if (/\.(webp|jpg|png)$/.test(key)) {
       e.p = new Promise(function (res) {
         var im = new Image();

@@ -60,6 +60,12 @@ float pathAmt(vec3 w){
 uniform vec3 uCamPos, uZenith, uHorizon, uCloudL, uCloudD;
 varying vec3 vW; varying vec3 vN; varying float vFog;
 #include "common.glsl"
+/// how much of the ground here the snow hides: a thin fall lies in the
+/// hollows first; a deep one covers everything
+float snowLaid(float lieN, float fineN, float ny){
+  float want = uSnow * (0.35 + 0.65 * smoothstep(0.55, 0.95, ny));
+  return smoothstep(0.42, 0.62, lieN * 0.6 + fineN * 0.25 + want * 1.25 - 0.55) * min(1.0, want * 1.5);
+}
 #ifdef SCAN
 #include "scan.glsl"
 #if __VERSION__ >= 300
@@ -69,7 +75,7 @@ varying vec3 vW; varying vec3 vN; varying float vFog;
 #define TEX(t, uv, dx, dy) texture2D(t, uv)
 #define IF_SEEN(k)
 #endif
-uniform sampler2D uGnd, uGndN, uRk, uRkN; uniform vec2 uScanM;
+uniform sampler2D uGnd, uGndN, uRk, uRkN; uniform vec2 uScanM; uniform float uGndSnow;
 #endif
 void main(){
   if (vW.z > -0.18) discard;                       /* nothing of the outside exists indoors */
@@ -469,17 +475,22 @@ void main(){
     /// Read only where they show: the reads sit in branches, so each is told
     /// how fast its place moves across the screen (WebGL1 cannot be, and
     /// reads them all).
-    float kGd = (1.0 - rockW) * wild, kRk = rockW * wild;
+    /// deep snow hides the ground's grain; a path, gravel or a bare yard has its own
+    float buried = uGndSnow > 0.5 ? 0.0 : snowLaid(lieN, texture2D(uTex, vW.xz * 0.09).r, vN.y);
+    wild *= (1.0 - 0.85 * onPath) * (1.0 - inClear * step(1.5, uClear.w) * step(uClear.w, 3.5));
+    float kGd = (1.0 - rockW) * wild * (1.0 - buried), kRk = rockW * wild * (1.0 - 0.7 * buried);
     vec3 nm = vec3(0.5, 0.5, 1.0);
     vec2 sx = dpx.xz * uScanM.x, sy = dpy.xz * uScanM.x;
     IF_SEEN(kGd > 0.004) {
+      /// each read is turned, so its footprint is turned with it
+      vec2 tx = vec2(sx.x * 0.8269 - sx.y * 0.5623, sx.x * 0.5623 + sx.y * 0.8269), ty = vec2(sy.x * 0.8269 - sy.y * 0.5623, sy.x * 0.5623 + sy.y * 0.8269);
       vec2 g1 = vW.xz * uScanM.x, g2 = rxz * uScanM.x * 0.73 + vec2(0.37, 0.61), g3 = rxz.yx * uScanM.x * 0.083 + vec2(0.11, 0.83);
       float tr = smoothstep(0.35, 0.65, lieN * 0.6 + dirt * 0.4);
-      vec3 d = mix(scanCol(TEX(uGnd, g1, sx, sy).rgb), scanCol(TEX(uGnd, g2, sx * 0.73, sy * 0.73).rgb), tr);
-      d *= mix(1.0, dot(scanCol(TEX(uGnd, g3, sx * 0.083, sy * 0.083).rgb), vec3(0.333)), 0.55);
+      vec3 d = mix(scanCol(TEX(uGnd, g1, sx, sy).rgb), scanCol(TEX(uGnd, g2, tx * 0.73, ty * 0.73).rgb), tr);
+      d *= mix(1.0, dot(scanCol(TEX(uGnd, g3, tx.yx * 0.083, ty.yx * 0.083).rgb), vec3(0.333)), 0.55);
       nm = TEX(uGndN, g1, sx, sy).rgb;
       c *= mix(vec3(1.0), d, kGd);
-      N2 += vec3(nm.x * 2.0 - 1.0, 0.0, nm.y * 2.0 - 1.0) * kGd * 0.9;
+      N2 += vec3(nm.x * 2.0 - 1.0, 0.0, nm.y * 2.0 - 1.0) * kGd * (0.9 - 0.6 * uGndSnow);      /// (snow is soft, and its drifts would show the tile)
     }
     float rao = 1.0;
     IF_SEEN(kRk > 0.004) {
@@ -501,6 +512,8 @@ void main(){
         rA += scanCol(TEX(uRk, pb, bx, by).rgb) * ws.y;
         t = TEX(uRkN, pb, bx, by).rgb; sN += vec3(t.x - 0.5, t.y - 0.5, 0.0) * ws.y;
       }
+      /// a level bench or a summit faces neither way: it keeps its plain colour
+      rA += 1.0 - ws.x - ws.y; rB += 1.0 - ws.x - ws.y;
       /// far off, one tile is a hand wide and its repeats would knit: the
       /// big crags carry the face
       float away = smoothstep(50.0, 220.0, dC);
@@ -534,17 +547,13 @@ void main(){
     lit = mix(lit, wat, rivM);
   }
   lit = mix(lit, skyR, max(uWet * mix(Fw * 0.5, 0.7, pud), shore * (1.0 - under) * Fw * 0.45));
-  float up = smoothstep(0.55, 0.95, vN.y);
-  /// a thin fall lies in the hollows first; a deep one covers everything
-  float want = uSnow * (0.35 + 0.65 * up);
-  float lie = lieN * 0.6 + texture2D(uTex, vW.xz * 0.09).r * 0.25;
-  float laid = smoothstep(0.42, 0.62, lie + want * 1.25 - 0.55);
+  float laid = snowLaid(lieN, texture2D(uTex, vW.xz * 0.09).r, vN.y);
   /// hollows go a little blue, the crust has a fine grain, drifts read in the light.
   /// Lit like everything else (scaled so a clear midday matches the old flat
   /// white), so snow takes cloud and tree shadow, the dusk colour, and the night
   vec3 snowLit = uSnowCol * light * 0.82 * (0.93 + 0.11 * fine.g) * (0.96 + 0.08 * texture2D(uTex, vW.xz * 0.21 + vec2(0.31)).r);
   snowLit = mix(snowLit, snowLit * vec3(0.90, 0.94, 1.04), (1.0 - diff) * 0.6);
-  lit = mix(lit, snowLit, laid * min(1.0, want * 1.5) * (1.0 - under));
+  lit = mix(lit, snowLit, laid * (1.0 - under));
   /// flooded paddies: level treads mirror the sky, which is what makes a
   /// terrace read as a rice terrace rather than a stepped lawn
   /// Past about forty metres the mesh cannot carry the steps and they melt

@@ -162,6 +162,7 @@ function buildTerrain(scene, P, R, U, H) {
     uSalt: { value: TKt === 'salt' ? 1.0 : 0.0 },
     uMirage: U.uMirage,
     uGnd: { value: scans && gs.map }, uGndN: { value: scans && gs.nor }, uRk: { value: scans && rs.map }, uRkN: { value: scans && rs.nor },
+    uGndSnow: { value: GS.ground === 'snow' ? 1 : 0 },
     uScanM: { value: new THREE.Vector2(scans ? 1 / gs.m : 1, scans ? 1 / rs.m : 1) },
     uZenith: App.skyU.uZenith, uHorizon: App.skyU.uHorizon,
     uSkyCloud: App.skyU.uCloudTex, uSkyScale: App.skyU.uScale,

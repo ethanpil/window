@@ -58,7 +58,9 @@ def main(src, out):
         r = r * (1 - grey) + g[:, :, None] * grey
         r /= r.mean((0, 1), keepdims=True)
         e = np.clip(np.sqrt(np.clip(r, 0, 4)) / 2, 0, 1)
-        n = nor * 2 - 1; n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-3)
+        n = nor * 2 - 1
+        n[:, :, :2] -= n[:, :, :2].mean((0, 1), keepdims=True)      # a scan that leans would lean the whole field
+        n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-3)
         ao = ao / max(float(np.percentile(ao, 90)), .2)
         nm = np.dstack([n[:, :, 0] * .5 + .5, n[:, :, 1] * .5 + .5, np.clip(ao[:, :, 0], 0, 1)])
         for suf, s, q in (('', SIZE, 0), ('-s', 512, 6)):

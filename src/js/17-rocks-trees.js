@@ -3,42 +3,49 @@ function rockTemplate(R, kind, blocky) {
   /* A boulder is rounded, a block is angular with a flat top, a slab lies
      long and low, a shard stands. Each vertex is pushed by its own noise, and
      the mesh is left unindexed so every face keeps its own flat normal. */
-  /* with a scanned surface to carry the fine grain, the stone itself is round-shouldered */
-  var fine = !!scanTex(groundScans(App.P).rock), detail = fine ? 9 : (kind === 'boulder' ? 2 : 1);
-  var geo = new THREE.IcosahedronGeometry(1, detail);
-  var pos = geo.attributes.position, seed = R.int(1, 9999);
+  /* with a scanned surface to carry the fine grain, the stone itself is
+     round-shouldered, and as finely cut as the tier can draw */
+  var fine = !!scanTex(groundScans(App.P).rock), coarse = kind === 'boulder' ? 2 : 1, detail = fine ? [3, 4, 6, 8][App.qTier] || 4 : coarse;
+  var seed = R.int(1, 9999);
   var sx = kind === 'slab' ? R.range(1.3, 1.9) : R.range(0.8, 1.2);
   var sy = kind === 'slab' ? R.range(0.32, 0.5) : (kind === 'shard' ? R.range(1.4, 2.1) : R.range(0.62, 0.95));
   var sz = kind === 'slab' ? R.range(0.9, 1.5) : R.range(0.7, 1.15);
   var rough = kind === 'boulder' ? 0.22 : (kind === 'block' ? 0.34 : 0.28);
-  for (var i = 0; i < pos.count; i++) {
-    var x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    /* Two scales of displacement. The fine one roughens the surface; without
-       the coarse one the rock keeps the outline of the sphere it started as,
-       and scaling that by three numbers only makes it an egg. */
-    var n = 1 + fbm2(x * 1.9 + seed, z * 1.9 + y * 1.3, seed, 3) * rough
-              + fbm2(x * 0.8 + seed * 0.37, z * 0.8 + y * 0.55, seed + 61, 2) * rough * 0.9;
-    /* blocks have a flat top; shards lean */
-    var yy = y * n * sy;
-    if (kind === 'block' && yy > sy * 0.55) yy = sy * 0.55 + (yy - sy * 0.55) * 0.25;
-    var xx = x * n * sx + (kind === 'shard' ? yy * 0.25 : 0), zz = z * n * sz;
-    /* Dry rock breaks along its joints and beds into blocks: square the
-       sides off too, leaving the corners rounded by the weather */
-    if (blocky && kind !== 'boulder') {
-      var cap = function (v, m) { return Math.abs(v) > m ? (v < 0 ? -1 : 1) * (m + (Math.abs(v) - m) * 0.2) : v; };
-      xx = cap(xx, sx * 0.62); zz = cap(zz, sz * 0.62);
-      if (yy < -sy * 0.5) yy = -sy * 0.5 + (yy + sy * 0.5) * 0.3;
+  var cut = function (detail) {
+    var geo = new THREE.IcosahedronGeometry(1, detail), pos = geo.attributes.position, lo = 1e9, hi = -1e9;
+    for (var i = 0; i < pos.count; i++) {
+      var x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      /* Two scales of displacement. The fine one roughens the surface; without
+         the coarse one the rock keeps the outline of the sphere it started as,
+         and scaling that by three numbers only makes it an egg. */
+      var n = 1 + fbm2(x * 1.9 + seed, z * 1.9 + y * 1.3, seed, 3) * rough
+                + fbm2(x * 0.8 + seed * 0.37, z * 0.8 + y * 0.55, seed + 61, 2) * rough * 0.9;
+      /* blocks have a flat top; shards lean */
+      var yy = y * n * sy;
+      if (kind === 'block' && yy > sy * 0.55) yy = sy * 0.55 + (yy - sy * 0.55) * 0.25;
+      var xx = x * n * sx + (kind === 'shard' ? yy * 0.25 : 0), zz = z * n * sz;
+      /* Dry rock breaks along its joints and beds into blocks: square the
+         sides off too, leaving the corners rounded by the weather */
+      if (blocky && kind !== 'boulder') {
+        var cap = function (v, m) { return Math.abs(v) > m ? (v < 0 ? -1 : 1) * (m + (Math.abs(v) - m) * 0.2) : v; };
+        xx = cap(xx, sx * 0.62); zz = cap(zz, sz * 0.62);
+        if (yy < -sy * 0.5) yy = -sy * 0.5 + (yy + sy * 0.5) * 0.3;
+      }
+      pos.setXYZ(i, xx, yy + sy * 0.55, zz);
+      lo = Math.min(lo, yy); hi = Math.max(hi, yy);
     }
-    pos.setXYZ(i, xx, yy + sy * 0.55, zz);
-  }
-  if (fine) geo = weldSphere(geo);
+    return { geo: geo, tall: Math.max(hi - lo, 0.01) };
+  };
+  /* The height that places it is always measured on the coarse cut: a place
+     must not depend on which files came, or on the tier. */
+  var made = cut(detail), tall = detail === coarse ? made.tall : cut(coarse).tall, geo = fine ? weldSphere(made.geo) : made.geo;
   geo.computeVertexNormals();
-  pos = geo.attributes.position;
   var g2 = new THREE.BufferGeometry();
   g2.setAttribute('position', geo.attributes.position);
   g2.setAttribute('normal', geo.attributes.normal);
-  g2.setAttribute('rib', new THREE.Float32BufferAttribute(new Float32Array(pos.count), 1));
+  g2.setAttribute('rib', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count), 1));
   g2.setIndex(geo.index);
+  g2.userData.tall = tall;
   return g2;
 }
 /* an unindexed solid with its shared corners joined, so its light runs smoothly over it */
@@ -70,8 +77,7 @@ function buildRocks(scene, P, R, U, H, spec) {
        to one kind and a standing stone to another: a shard on the moor came
        out nearly seven metres. Read the spec as the height the rock should
        be, and hold even the big ones to something a person could climb. */
-    tpl.computeBoundingBox();
-    var tplH = Math.max(tpl.boundingBox.max.y - tpl.boundingBox.min.y, 0.01);
+    var tplH = tpl.userData.tall;
     while (items.length < per && guard < per * 40) {
       guard++;
       var a = R.range(-lim, lim);
@@ -99,8 +105,7 @@ function buildRocks(scene, P, R, U, H, spec) {
   if (!dryRock) return;
   var TS = RNG(P.base + '/build/talus' + (P.nonce ? '/' + P.nonce : ''));
   var ttpl = rockTemplate(TS, 'block', true), tItems = [];
-  ttpl.computeBoundingBox();
-  var tH = Math.max(ttpl.boundingBox.max.y - ttpl.boundingBox.min.y, 0.01);
+  var tH = ttpl.userData.tall;
   for (var tg = 0; tg < 900 && tItems.length < 160; tg++) {
     var ta = TS.range(-lim, lim), tr = TS.range(20, 320);
     var tx = Math.sin(ta) * tr, tz = -Math.cos(ta) * tr;
