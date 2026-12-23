@@ -32,6 +32,8 @@ void main(){
   {
     vec3 bent;
     det = scanTri(uScan, uScanN, vMet * uScanM.x + vSeed * 0.37, normalize(vNl), uScanM.y, bent, hollow);
+    /// the stone's own colour is chosen; the scan's veins and rust only lean on it
+    det = mix(vec3(dot(det, vec3(0.333))), det, 0.45);
     float rc = cos(vSeed), rs = sin(vSeed);
     Nw = normalize(vec3(bent.x * rc - bent.z * rs, bent.y, bent.x * rs + bent.z * rc));
     hollow *= 1.0 + 0.45 * (Nw.y - normalize(vNrm).y);

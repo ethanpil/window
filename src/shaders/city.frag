@@ -9,6 +9,9 @@ float h21(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
 /// which is all a window can show and half the fetches over a city
 /// that fills the view
 vec3 skyRefl(vec3 r, vec3 sd){
+#ifdef PHOTO
+  return skyMirror(r, uFogCol, sd, uZenith, uCloudL, uCloudD);
+#endif
   float h = max(r.y, 0.0);
   vec3 hor = horizonAt(r, uFogCol, sd);
   vec3 s = mix(hor, uZenith, pow(h, 0.45));
@@ -73,6 +76,10 @@ void main(){
   /// a pale sill under each punched window
   float punched = step(0.5, type) * step(type, 1.5) + stone;
   wc *= 1.0 + 0.32 * punched * bandAA(fy, gy0 - 0.05, gy0 - 0.005, fwv) * bandAA(fx, 0.5 - gx - 0.04, 0.5 + gx + 0.04, fwc) * inF * inC;
+  /// years of weather: blotches a few metres across, and streaks washed down
+  /// from the coping and the sills
+  float gr1 = texture2D(uSkyCloud, vec2(u + seed * 170.0, vs) * 0.021).r, gr2 = texture2D(uSkyCloud, vec2(u * 0.31 + seed * 90.0, vs * 0.012)).r;
+  wc *= 1.0 + (gr1 - 0.5) * 0.34 - 0.30 * smoothstep(0.45, 0.85, gr2) * (0.35 + 0.65 * smoothstep(18.0, 0.0, vSize.y - v));
   wc *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.6, vs));
   /// the damp foot
   wc *= 1.0 + 0.22 * step(vSize.y - 0.35, v);
@@ -80,8 +87,10 @@ void main(){
   /// the roof: membrane or gravel, darker toward the parapet
   vec2 rq = vL.xz * vSize.xz;
   float edge = min(0.5 * vSize.x - abs(rq.x), 0.5 * vSize.z - abs(rq.y));
-  vec3 roof = mix(vec3(0.34, 0.34, 0.33), vec3(0.23, 0.24, 0.25), h21(vec2(seed * 31.0, 2.0))) * (0.78 + 0.22 * smoothstep(0.2, 1.6, edge));
-  vec3 alb = lin(mix(wc, roof, isTop)) * (1.0 - 0.22 * uWet * (1.0 + isTop));
+  vec3 roof = mix(vec3(0.34, 0.34, 0.33), vec3(0.23, 0.24, 0.25), h21(vec2(seed * 31.0, 2.0))) * (0.62 + 0.38 * smoothstep(0.1, 2.2, edge)) * (0.70 + 0.60 * texture2D(uSkyCloud, rq * 0.017 + seed * 7.0).r);
+  /// a puddle or two that never dries, and the seams of the membrane
+  roof *= 1.0 - 0.10 * bandAA(fract(rq.x / 3.1 + 0.5), 0.0, 0.05, fwidth(rq.x) / 3.1);
+  vec3 alb = mix(vec3(dot(lin(mix(wc, roof, isTop)), vec3(0.3, 0.6, 0.1))), lin(mix(wc, roof, isTop)), 0.72) * (1.0 - 0.22 * uWet * (1.0 + isTop));
   /// lit by the sky and the ground's bounce; a street between tall walls
   /// sees less sky
   float canyon = mix(mix(0.62, 1.0, smoothstep(0.0, 30.0, vs)), 1.0, isTop);
@@ -91,7 +100,13 @@ void main(){
   /// way as a band of hazy dark shapes, and the street; a glint of sun.
   /// A curtain wall is coated and reflects at any angle, a punched window
   /// much less.
-  vec3 V = normalize(cameraPosition - vW), Rf = reflect(-V, N);
+  /// no two panes hang quite true, and each is a little bowed: what they mirror
+  /// breaks from one to the next
+  vec2 pane = vec2(ci + side * 517.0, fl) + floor(seed * 911.0);
+  vec2 tilt = (vec2(h21(pane), h21(pane + 7.7)) - 0.5) * 0.030 + (vec2(fx, fy) - 0.5) * 0.022;
+  vec3 tU = mix(vec3(N.z, 0.0, -N.x), vec3(0.0), isTop);
+  vec3 Np = normalize(N + (tU * tilt.x + vec3(0.0, tilt.y, 0.0)) * kW * wallK);
+  vec3 V = normalize(cameraPosition - vW), Rf = reflect(-V, Np);
   float F = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
   float F0 = mix(0.05, 0.34, refl), Fk = F0 + (1.0 - F0) * F * mix(0.6, 1.0, refl);
   vec3 sky = skyRefl(Rf, sd);
@@ -137,6 +152,12 @@ void main(){
   float glow = max(uNight, dim * 0.30);
   vec3 inside = mix(room, lc * 1.25, litW * glow);
   vec3 glass = inside * (1.0 - Fk) + rfl * Fk;
+  /// the glass sits back in the wall: the head and the jamb on the sun's side
+  /// throw their shadow on it, and the reveal is dark all round
+  float deep = type < 0.5 ? 0.05 : 0.22, across2 = dot(sd, tU), facing = max(dot(sd, N), 0.08);
+  float sB = deep * sd.y / facing / fh, sS = deep * across2 / facing / bay;
+  float inShade = max(1.0 - smoothstep(-fwv, fwv, gy1 - fy - sB), 1.0 - smoothstep(-fwc, fwc, (across2 > 0.0 ? 0.5 + gx - fx : fx - 0.5 + gx) - abs(sS)));
+  glass *= 1.0 - (0.42 * inShade * step(0.0, dot(sd, N)) * sh + 0.18 * (1.0 - smoothstep(0.0, 0.12, min(gy1 - fy, min(0.5 + gx - fx, fx - 0.5 + gx))))) * kW * (1.0 - lb) * (1.0 - uNight);
   /// a curtain wall's spandrels are glass too, with nothing lit behind
   cW = mix(cW, cW * 0.6 + rfl * Fk * 0.8, step(type, 0.5) * wallK);
   vec3 c = mix(cW, glass, gM * wallK);

@@ -127,8 +127,8 @@ function updateWeather(t) {
     PK.set(ph.tint[0], ph.tint[1], ph.tint[2]).multiplyScalar(lum);
     U.uAmbCol.value.setRGB(ph.e.amb[0] * PK.x, ph.e.amb[1] * PK.y, ph.e.amb[2] * PK.z);
     /* an eye in the shade of a blue sky soon takes the shade for grey, and a
-       photograph is balanced the same way: a third of the blue goes */
-    desat(U.uAmbCol.value, 0.34);
+       photograph is balanced the same way: half of the blue goes */
+    desat(U.uAmbCol.value, 0.48);
     if (ph.night) U.uAmbCol.value.multiplyScalar(1.5);
     if (ph.night) U.uSunCol.value.setRGB(MOONLIGHT[0], MOONLIGHT[1], MOONLIGHT[2]).multiplyScalar(0.15 * eye * lightMul * (ph.stars ? ph.e.sun : 0.5));
     else sunlight(U.uSunCol.value, elev * 180 / Math.PI).multiplyScalar(2.6 * eye * ph.e.sun * (ph.grey ? ph.k * lightMul : 1 - 0.08 * mood));

@@ -420,24 +420,28 @@ function buildLandmark(scene, P, R, U, H) {
 }
 
 /* ---------- smoke from a chimney ---------- */
-function buildSmoke(scene, P, R, U, x, y, z, sz) {
-  var N = 26;
+/* spray: the cloud at the foot of a fall, which hangs low and spreads */
+function buildSmoke(scene, P, R, U, x, y, z, sz, spray) {
+  /* volumes of smoke (tools/bake/fx.py), smaller and more of them, or soft discs */
+  var puffs = Assets.tex(fxKey('puffs'), { aniso: false }), N = puffs ? 48 : 26, R2 = RNG(P.base + '/smoke/' + Math.round(x) + '/' + Math.round(y));
   var quad = new THREE.PlaneGeometry(1, 1);
   var geo = new THREE.InstancedBufferGeometry();
   geo.index = quad.index; geo.setAttribute('position', quad.attributes.position); geo.setAttribute('uv', quad.attributes.uv);
   var iAttr = new Float32Array(N * 3);
   for (var i = 0; i < N; i++) {
     iAttr[i * 3] = i / N;                       /* where in the plume it starts */
-    iAttr[i * 3 + 1] = R.range(0, 6.283);
-    iAttr[i * 3 + 2] = R.range(0.75, 1.3);
+    iAttr[i * 3 + 1] = R2.range(0, 6.283);
+    iAttr[i * 3 + 2] = R2.range(0.75, 1.3);
   }
   geo.setAttribute('iAttr', new THREE.InstancedBufferAttribute(iAttr, 3));
   geo.instanceCount = N;
   var mat = new THREE.ShaderMaterial({
+    defines: puffs ? { PUFFS: 1 } : {},
     uniforms: {
+      uMap: { value: puffs },
       uTime: U.uTime, uWind: U.uWind, uWindDir: U.uWindDir, uCamPos: U.uCamPos,
       uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
-      uOrigin: { value: new THREE.Vector3(x, y, z) }, uScale: { value: sz }
+      uOrigin: { value: new THREE.Vector3(x, y, z) }, uScale: { value: sz }, uSpray: { value: spray ? 1 : 0 }
     },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: GLSL['smoke.vert'],

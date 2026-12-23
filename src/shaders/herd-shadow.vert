@@ -10,6 +10,11 @@ void main(){
   vec3 wp = wander(iPos, iGrad, t, ph);
   vec3 toCam = normalize(vec3(uCamPos.x - wp.x, 0.0, uCamPos.z - wp.z));
   vec3 right = normalize(cross(vec3(0.0,1.0,0.0), toCam));
+#ifdef BEAST
+  /// drawn from every side, so the shadow lies along the way it is facing
+  vec2 go = normalize(wanderVel(t, ph) + vec2(1e-4, 0.0));
+  right = vec3(go.x, 0.0, go.y); toCam = vec3(-go.y, 0.0, go.x);
+#endif
   /// long along the body, which always lies across the view, and pushed a
   /// little away from a low sun
   vec3 sd = normalize(uSunDir);

@@ -16,7 +16,7 @@ function buildCascadeFall(scene, P, R, U, H) {
          which is wider than the floor of the gully it is meant to run in, so
          its edges lay out on the open hillside with nothing to sit in and
          simply faded out over the grass. Keep it inside its channel. */
-      var w = notch * (g.drop ? (0.24 + 0.11 * t) : (0.30 + 0.13 * t));
+      var w = notch * (g.drop ? (0.24 + 0.09 * t) : (0.30 - 0.03 * t));
       pts.push({ z: z, y: y, w: w, drop: g.drop });
     }
   }
@@ -73,8 +73,11 @@ function buildCascadeFall(scene, P, R, U, H) {
   geo.setIndex(idx);
   geo.computeVertexNormals();
 
+  var threads = Assets.tex(fxKey('falls'), { repeat: true });
   var mat = new THREE.ShaderMaterial({
+    defines: threads ? { FALLS: 1 } : {},
     uniforms: {
+      uMap: { value: threads }, uWide: { value: notch * 0.62 },
       uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
       uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uShadow: U.uShadow,
       uShadowMap: U.uShadowMap, uShadowOrigin: U.uShadowOrigin, uShadowScale: U.uShadowScale,
@@ -101,7 +104,7 @@ function buildCascadeFall(scene, P, R, U, H) {
   for (var si = 0; si < segs.length; si++) {
     if (!segs[si].drop) continue;
     var g2 = segs[si];
-    buildSmoke(scene, P, R, U, fx, g2.y0 + 1.0, g2.z0 + 3, notch * (0.9 + si * 0.25) * P.mistPower);
+    buildSmoke(scene, P, R, U, fx, g2.y0 + 1.0, g2.z0 + 3, notch * (0.55 + si * 0.15) * P.mistPower, true);
   }
 }
 

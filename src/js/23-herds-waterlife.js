@@ -12,6 +12,29 @@ var HERDS = {
   deer:   { biomes: ['autumn', 'orchard', 'blossom', 'cascade', 'river', 'meadow'], n: [3, 8], size: [1.9, 2.4], foot: 0.14, col: '#9c7852', dark: '#4a3826', graze: 0.55, speed: 0.08 },
   camel:  { biomes: ['oasis', 'desert', 'saltflat'], n: [3, 9], size: [3.0, 3.7], foot: 0.12, col: '#bda078', dark: '#6b5940', graze: 0.5, speed: 0.045 }
 };
+/* Animals modelled and drawn from ten sides (assets/fx/beasts, see
+   tools/bake/beasts.py): row, and how tall its tile is in metres. */
+var BEASTS = { sheep: [0, 1.45], cattle: [1, 2.15], goat: [3, 1.55], deer: [4, 2.35], camel: [5, 2.95], duck: [6, 0.52], heron: [7, 1.25] };
+/* the material for them, or null when the pictures are not there. size: the
+   range the instances' sizes were drawn from; o.down: how much of the time the
+   head is down; o.speed; o.other: how many are of the next row's coat */
+function beastMat(U, kind, size, o) {
+  var map = Assets.tex(fxKey('beasts'), { alpha: true, aniso: false }), nor = Assets.tex(fxKey('beasts-n'), { aniso: false }), B = BEASTS[kind];
+  if (!map || !nor || !B) return null;
+  return new THREE.ShaderMaterial({
+    defines: o.herd ? { HERD: 1 } : {},
+    uniforms: {
+      uTime: U.uTime, uCamPos: U.uCamPos, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
+      uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uShadow: U.uShadow,
+      uShadowMap: U.uShadowMap, uShadowOrigin: U.uShadowOrigin, uShadowScale: U.uShadowScale,
+      uMap: { value: map }, uNorm: { value: nor }, uRow: { value: B[0] }, uTall: { value: B[1] * 2 / (size[0] + size[1]) },
+      uDown: { value: o.down }, uSpeed: { value: o.speed }, uOther: { value: o.other || 0 }
+    },
+    alphaToCoverage: true, extensions: { derivatives: true },
+    vertexShader: GLSL['beast.vert'],
+    fragmentShader: GLSL['beast.frag']
+  });
+}
 function makeHerdTexture(kind, H) {
   var S = 96, c = cnv(S, S), g = c.getContext('2d');
   var body = H.col, dark = H.dark;
@@ -102,7 +125,9 @@ function buildHerd(scene, P, R, U, H) {
   geo.setAttribute('iAttr', new THREE.InstancedBufferAttribute(iAttr, 4));
   geo.setAttribute('iGrad', new THREE.InstancedBufferAttribute(iGrad, 2));
   geo.instanceCount = made;
-  var mat = new THREE.ShaderMaterial({
+  /* a herd of cattle is one breed, the other, or mixed */
+  var real = beastMat(U, kind, Hd.size, { herd: true, down: Hd.graze, speed: Hd.speed, other: kind === 'cattle' ? [0, 1, 0.4][Math.floor(iAttr[1] * 10) % 3] : 0 });
+  var mat = real || new THREE.ShaderMaterial({
     uniforms: {
       uTime: U.uTime, uCamPos: U.uCamPos, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
       uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uShadow: U.uShadow,
@@ -132,6 +157,7 @@ function buildHerd(scene, P, R, U, H) {
   sgeo.setAttribute('iGrad', geo.attributes.iGrad);
   sgeo.instanceCount = made;
   var smat = new THREE.ShaderMaterial({
+    defines: real ? { BEAST: 1 } : {},
     uniforms: {
       uTime: U.uTime, uCamPos: U.uCamPos, uSunDir: U.uSunDir, uShadow: U.uShadow,
       uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
@@ -259,7 +285,7 @@ function buildWaterLife(scene, P, R, U, H) {
     geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(iPos, 3));
     geo.setAttribute('iAttr', new THREE.InstancedBufferAttribute(iAttr, 4));
     geo.instanceCount = made;
-    var mat = new THREE.ShaderMaterial({
+    var mat = beastMat(U, kind, kind === 'duck' ? [0.30, 0.42] : [1.0, 1.25], { down: kind === 'duck' ? 0.25 : 0.3, speed: kind === 'duck' ? 1 : 0 }) || new THREE.ShaderMaterial({
       uniforms: {
         uTime: U.uTime, uCamPos: U.uCamPos, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
         uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK,

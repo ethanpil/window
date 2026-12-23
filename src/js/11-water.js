@@ -23,7 +23,9 @@ function buildWater(scene, P, R, U) {
     if (d0 > 0) { rim += best; nRim++; }
   }
   rim = nRim ? clamp(rim / nRim, 0.004, 0.7) : 0.01;
+  var waves = Assets.tex(fxKey('waves'), { repeat: true });
   var uni = {
+    uWaves: { value: waves }, uRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 },
     uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
     uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uCamPos: U.uCamPos, uShadow: U.uShadow, uShadowMap: U.uShadowMap, uShadowOrigin: U.uShadowOrigin, uShadowScale: U.uShadowScale,
     uWindDir: U.uWindDir, uGust: U.uGust, uRim: { value: rim },
@@ -52,6 +54,7 @@ function buildWater(scene, P, R, U) {
     uZenith: App.skyU.uZenith, uCloudL: App.skyU.uCloudL, uCloudD: App.skyU.uCloudD
   };
   var mat = new THREE.ShaderMaterial({
+    defines: waves ? { WAVES: 1 } : {},
     extensions: { derivatives: true },
     uniforms: uni,
     /* blended, so it thins to nothing over the last few centimetres of depth
@@ -70,3 +73,57 @@ function buildWater(scene, P, R, U) {
   App.water = m;
 }
 
+
+/* ---------- what stands beyond the water, seen in it ----------
+   The place is drawn once more from under the water, small, as a mirror would
+   show it (the ground cover, the weather and the room left out); water.frag
+   reads it bent by the waves. Only where the scene is drawn as light (canHDR),
+   and not at the lowest tier, which mirrors the sky and a tone for the land. */
+var MIRROR_SIZE = [0, 0.36, 0.5, 0.6];
+function setupMirror(w, h) {
+  disposeMirror();
+  var k = MIRROR_SIZE[App.qTier] || 0;
+  if (!App.water || !App.hdr || !k) return;
+  var t = new THREE.WebGLRenderTarget(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)),
+    { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, type: THREE.HalfFloatType, depthBuffer: true, stencilBuffer: true });
+  t.texture.internalFormat = 'R11F_G11F_B10F';
+  App.mirror = { rt: t, cam: new THREE.PerspectiveCamera(), n: 0 };
+  App.water.material.uniforms.uRefl.value = t.texture;
+}
+function disposeMirror() {
+  if (App.mirror) App.mirror.rt.dispose();
+  App.mirror = null;
+  if (App.water) App.water.material.uniforms.uReflOn.value = 0;
+}
+function drawMirror() {
+  var M = App.mirror, W = App.water;
+  if (!M || !W) return;
+  /* the view hardly moves: every other frame will do, and every third if the machine is labouring */
+  if (M.n++ % (App.quality > 1 ? 3 : 2)) return;
+  var r = App.renderer, cam = App.camera, v = M.cam, y = W.position.y;
+  cam.updateMatrixWorld();
+  var e = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld), q = new THREE.Quaternion().setFromRotationMatrix(cam.matrixWorld);
+  var f = new THREE.Vector3(0, 0, -1).applyQuaternion(q), u = new THREE.Vector3(0, 1, 0).applyQuaternion(q);
+  if (e.y <= y + 0.05) return;
+  v.position.set(e.x, 2 * y - e.y, e.z);
+  v.up.set(-u.x, u.y, -u.z);
+  v.lookAt(v.position.x + f.x, v.position.y - f.y, v.position.z + f.z);
+  v.updateMatrixWorld();
+  v.matrixWorldInverse.copy(v.matrixWorld).invert();
+  v.projectionMatrix.copy(cam.projectionMatrix);
+  W.material.uniforms.uReflM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+    .multiply(v.projectionMatrix).multiply(v.matrixWorldInverse);
+  /* its near plane is laid along the water (Lengyel's oblique frustum), so the
+     bed and the drowned part of the banks are not in the picture */
+  var pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(y - 0.04)).applyMatrix4(v.matrixWorldInverse), P4 = v.projectionMatrix, E = P4.elements;
+  var c = new THREE.Vector4(pl.normal.x, pl.normal.y, pl.normal.z, pl.constant);
+  var s = new THREE.Vector4((Math.sign(c.x) + E[8]) / E[0], (Math.sign(c.y) + E[9]) / E[5], -1, (1 + E[10]) / E[14]);
+  c.multiplyScalar(2 / c.dot(s));
+  E[2] = c.x; E[6] = c.y; E[10] = c.z + 1 - 0.003; E[14] = c.w;
+  v.projectionMatrixInverse.copy(P4).invert();
+  var hide = [W, App.room, App.grass, App.rain, App.snow, App.leaves, App.motes].concat(App.flowerMeshes || []).filter(function (o) { return o && o.visible; });
+  hide.forEach(function (o) { o.visible = false; });
+  r.setRenderTarget(M.rt); r.clear(); r.render(App.scene, v);
+  hide.forEach(function (o) { o.visible = true; });
+  W.material.uniforms.uReflOn.value = 1;
+}

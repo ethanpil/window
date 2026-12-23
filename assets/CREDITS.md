@@ -27,3 +27,10 @@ grass_medium_01 and _02, celandine_01, fern_02 and the ursinia, gazania,
 heliophila, empodium and stinkkruid flowers. The palms are grown by
 `tools/bake/palm.py`. `tools/bake/plants.py` lights each plant from six sides in
 turn, and the page mixes the six for whatever sun it has.
+
+## Water, smoke and animals — `fx/`
+
+Made here, from nothing but arithmetic: `tools/bake/fx.py` works out a wind sea,
+falling water and lit puffs of smoke; `tools/bake/beasts.py` models the sheep,
+cattle, goats, deer, camels, ducks and herons as smooth solids and draws each
+from ten sides.

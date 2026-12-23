@@ -255,8 +255,10 @@ function setupPost() {
   P.quad.frustumCulled = false;
   P.sceneQ.add(P.quad);
   App.post = P;
+  setupMirror(w, h);
 }
 function disposePost() {
+  disposeMirror();
   var P = App.post;
   if (!P) return;
   P.scene.dispose();
@@ -271,6 +273,7 @@ function renderFrame() {
     P.quad.material = mat; mat.uniforms.tex.value = src.texture;
     r.setRenderTarget(dst); r.render(P.sceneQ, P.cam);
   };
+  drawMirror();
   r.setRenderTarget(P.scene); r.render(App.scene, App.camera);
   var n = P.mips.length, i, src = P.scene;
   for (i = 0; i < n; i++) {

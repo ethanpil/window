@@ -265,7 +265,9 @@ function buildParams(seedStr, nonce) {
        a park, a low neighbourhood, or the far bank of a river. */
     P.cityFront = R.pick(['park', 'houses', 'river']);
     P.terrainKind = P.cityFront === 'river' ? 'river' : 'rolling';
-    P.grass = tintPalette(R.pick(GRASS_PALETTES), SEA, 1, 1);
+    /* a park is watered: no old hay on it */
+    var lawn = R.pick(GRASS_PALETTES);
+    P.grass = tintPalette(/hay|autumn/.test(lawn.name) ? GRASS_PALETTES[0] : lawn, SEA, 1, 1);
     /* a park is mown, and gardens nearly so (the flowers are thinned once
        they are counted, below) */
     if (P.cityFront === 'park') { P.grassHeight *= 0.35; P.flowerScale = 0.4; }
@@ -436,7 +438,7 @@ function buildParams(seedStr, nonce) {
     var CA = RNG(P.base + '/cityair');
     var air = CA.weighted([[0, 3], [1, 3], [2, 2]]);
     P.cityHaze = [[0.97, 1.0, 1.04], [1.0, 1.0, 1.0], [1.07, 1.0, 0.88]][air];
-    P.cityHazeK = [0.8, 1.0, 1.15][air] * CA.range(0.9, 1.1);
+    P.cityHazeK = [0.30, 0.45, 0.62][air] * CA.range(0.9, 1.1);
   }
   if (B.terrain === 'skyline') {
     P.storey = LR.range(38, 130);                /* how far down the street is */

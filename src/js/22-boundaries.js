@@ -136,7 +136,11 @@ function buildHedgeLines(scene, P, U, H, lines, hgt, HR) {
   });
   buildPlants(scene, P, U, 'hedge', twigs, { name: 'hedge', sway: 0.015 });
   var col = new THREE.Color(P.seasonKey === 'winter' ? '#3f4430' : (P.seasonKey === 'autumn' ? '#4c4a2a' : '#34482a')).multiplyScalar(P.treeTint || 1);
-  if (twigs.length) col.multiplyScalar(0.35);
+  if (twigs.length) {
+    col.multiplyScalar(0.75);
+    /* close to, the shrubs are full enough by themselves and the bank would show at a gate */
+    parts = parts.map(function (part) { return part.filter(function (p) { return p[0] * p[0] + p[2] * p[2] > 2500; }); });
+  }
   var mat = solidMat(U, '#' + col.getHexString(), { rib: 0, grain: 3, spines: 0, aoH: 0.5,
     body2: P.seasonKey === 'autumn' ? '#7a5a2c' : '#5b6e3a' });
   for (var f = 0; f < 3; f++) if (parts[f].length) instanceSolid(scene, forms[f], parts[f], mat);

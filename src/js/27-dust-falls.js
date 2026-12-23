@@ -45,21 +45,26 @@ function buildDust(scene, P, R, U, H) {
 /* ---------- waterfalls on the steep ground ---------- */
 function buildFalls(scene, P, R, U, H) {
   if (!P.falls) return;
-  var picks = [], guard = 0;
-  while (picks.length < P.falls && guard < 900) {
-    guard++;
+  /* the steepest places in view, well apart */
+  var FR = RNG(P.base + '/build/falls' + (P.nonce ? '/' + P.nonce : '')), found = [], picks = [];
+  for (var g0 = 0; g0 < 1200; g0++) {
     var flim = featureHalfAngle(P) * 0.92;
-    var a = R.range(-flim, flim), rr = R.range(90, 340);
+    var a = FR.range(-flim, flim), rr = FR.range(90, 360);
     var x = Math.sin(a) * rr, z = -Math.cos(a) * rr;
     var top = H(x, z);
     if (P.waterY != null && top < P.waterY + 12) continue;
     /* look downhill toward the viewer: a fall needs a real drop */
     var stepX = -x / rr * 26, stepZ = -z / rr * 26;
-    var below = H(x + stepX, z + stepZ);
-    var drop = top - below;
-    if (drop < 14) continue;
-    picks.push([x + stepX * 0.25, z + stepZ * 0.25, top, Math.min(drop * 0.95, 120), R.range(2.5, 7)]);
-    App._features.push(['waterfall', x, z]);
+    var drop = top - H(x + stepX, z + stepZ);
+    if (drop < 17) continue;
+    found.push([x, z, top, drop, stepX, stepZ]);
+  }
+  found.sort(function (p, q) { return q[3] - p[3]; });
+  for (var fi = 0; fi < found.length && picks.length < P.falls; fi++) {
+    var f = found[fi], near = picks.some(function (p) { return Math.abs(p[0] - f[0]) + Math.abs(p[1] - f[1]) < 70; });
+    if (near) continue;
+    picks.push([f[0] + f[4] * 0.25, f[1] + f[5] * 0.25, f[2], Math.min(f[3] * 0.95, 120), FR.range(3, 7)]);
+    App._features.push(['waterfall', f[0], f[1]]);
   }
   if (!picks.length) return;
   /* Each fall is a ribbon laid down the rock from its lip toward the viewer,
@@ -68,7 +73,7 @@ function buildFalls(scene, P, R, U, H) {
      that leaned back, and only a stub showed at the top. */
   var pos = [], side = [], along = [], seeds = [], wids = [], lens = [], idx = [];
   var seedsR = [];
-  for (var i = 0; i < picks.length; i++) seedsR.push(R.range(0, 6.283));
+  for (var i = 0; i < picks.length; i++) seedsR.push(FR.range(0, 6.283));
   for (i = 0; i < picks.length; i++) {
     var pk = picks[i], ux = -pk[0], uz = -pk[1], ul = Math.sqrt(ux * ux + uz * uz) || 1;
     ux /= ul; uz /= ul;
@@ -109,8 +114,11 @@ function buildFalls(scene, P, R, U, H) {
   geo.setAttribute('aWidth', new THREE.Float32BufferAttribute(wids, 1));
   geo.setAttribute('aLen', new THREE.Float32BufferAttribute(lens, 1));
   geo.setIndex(idx);
+  var threads = Assets.tex(fxKey('falls'), { repeat: true });
   var mat = new THREE.ShaderMaterial({
+    defines: threads ? { FALLS: 1 } : {},
     uniforms: {
+      uMap: { value: threads },
       uTime: U.uTime, uFogCol: U.uFogCol,
       uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uAmbCol: U.uAmbCol, uSunCol: U.uSunCol, uSunDir: U.uSunDir
     },

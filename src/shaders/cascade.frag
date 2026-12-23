@@ -1,6 +1,10 @@
 #include "tone.glsl"
 uniform float uTime, uLen; varying vec2 vUv; varying float vFog; varying vec3 vTint; varying vec3 vHaze; varying float vDrop;
 #include "common.glsl"
+#ifdef FALLS
+uniform sampler2D uMap; uniform float uWide;
+#include "white-water.glsl"
+#endif
 /// Value noise (vn). Read with the fall stretched against the width, it
 /// draws threads rather than blobs. The old pattern cut the sheet into
 /// thirty columns and gave each one a single brightness across its whole
@@ -46,5 +50,14 @@ void main(){
   vec3 cBench = mix(vec3(0.16, 0.22, 0.25), vec3(0.92, 0.95, 0.96), clamp(riff * 0.75 + froth * 0.8, 0.0, 1.0));
   vec3 c = mix(cBench, cDrop, vDrop);
   float a = body * mix(mix(0.50 + 0.40 * riff, 0.30 + 0.70 * veil, vDrop), 1.0, froth * 0.9);
+#ifdef FALLS
+  vec3 ww = whiteWater(uMap, vec2((vUv.x - 0.5) * uWide, pow(max(d, 0.0), 0.72) * uLen), d);
+  /// a bench is thin water over rock, broken white where it riffles
+  c = mix(vec3(0.50, 0.58, 0.62), vec3(0.93, 0.96, 0.98), mix(smoothstep(0.35, 0.7, ww.x), 1.0, 0.35 + 0.65 * vDrop)) * mix(1.0, ww.z, 0.8);
+  float rag = 0.10 + 0.22 * ew, ragR = 0.10 + 0.22 * ew2;
+  body = smoothstep(0.0, rag, vUv.x) * smoothstep(1.0, 1.0 - ragR, vUv.x);
+  a = body * mix(0.55 * smoothstep(0.25, 0.65, ww.x + 0.25 * body), smoothstep(mix(0.16, 0.34, d), mix(0.42, 0.60, d), ww.x + 0.22 * body - 0.10), vDrop);
+  a = max(a, body * froth * 0.8 * smoothstep(0.2, 0.7, ww.y));
+#endif
   gl_FragColor = vec4(tone(mix(lin(c) * vTint * 0.62, vHaze, vFog * 0.7)), a * (1.0 - vFog * 0.6));
 }

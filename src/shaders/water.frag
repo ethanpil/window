@@ -2,8 +2,22 @@
 uniform vec3 uDeep, uShallow, uSunDir, uSunCol, uAmbCol, uFogCol, uCamPos, uZenith, uCloudL, uCloudD;
 uniform float uTime, uFoam, uChop, uSwell, uShadow, uFlowRate, uStreak, uMirror, uAbs, uGust, uRim, uFogDensity;
 uniform vec2 uFlowDir, uWindDir;
+uniform sampler2D uRefl; uniform mat4 uReflM; uniform float uReflOn;
+#ifdef WAVES
+uniform sampler2D uWaves;
+#endif
 varying vec3 vW;
 #include "common.glsl"
+#ifdef WAVES
+/// The slope of a wind-ruffled surface (tools/bake/fx.py: 16 m of it, slopes up
+/// to 0.55, running along +x), laid down m metres wide along a direction and
+/// carried that way. A texture's smaller sizes flatten it with distance.
+vec2 ruffle(vec2 p, vec2 dir, float m, float speed, vec2 off){
+  vec2 q = vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x)));
+  vec2 s = (texture2D(uWaves, vec2(q.x - speed * uTime, q.y) / m + off).rg - 0.5) * 1.1;
+  return dir * s.x + vec2(-dir.y, dir.x) * s.y;
+}
+#endif
 float bl(float ph){ return 1.0 - smoothstep(0.30, 0.85, fwidth(ph) * 0.159); }
 /// the slope of one train of waves, deep-water speed for its length,
 /// faded out once a crest is finer than a pixel
@@ -36,12 +50,20 @@ void main(){
   ch *= mix(1.0, 0.35 + 1.3 * smoothstep(0.25, 0.75, streak), uStreak);
   /// the crests are bent by a slow warp so the trains do not run as ruled lines
   vec2 pw = p + vec2(sin(p.y * 0.21 + p.x * 0.07) + sin(p.y * 0.047 - p.x * 0.031) * 1.7, sin(p.x * 0.19 - p.y * 0.05) + sin(p.x * 0.041 + p.y * 0.029) * 1.7) * 1.3;
+#ifdef WAVES
+  /// two seas crossing, and catspaws on them: none of it repeats to the eye
+  vec2 g = (ruffle(pw, fd, 17.0, 1.1, vec2(0.0)) * 0.55 + ruffle(pw, d2, 5.3, 0.62, vec2(0.37, 0.11)) * 0.42 + ruffle(p, d3, 41.0, 1.9, vec2(0.71, 0.53)) * 0.34) * ch * (0.55 + 0.9 * smoothstep(0.25, 0.75, vn(p * 0.013 - uWindDir * t * 0.03)));
+#else
   vec2 d4 = vec2(-d2.y, d2.x) * 0.5 + d3 * 0.866, d5 = vec2(d3.y, -d3.x) * 0.6 + d2 * 0.8;
   vec2 g = wv(pw, fd, 3.3, 0.034 * ch, t) + wv(pw, d2, 1.9, 0.030 * ch, t) + wv(pw * 1.13, d3, 0.95, 0.028 * ch, t)
          + wv(pw * 0.93, d4, 1.37, 0.022 * ch, t) + wv(pw * 1.07, d5, 2.6, 0.022 * ch, t);
+#endif
   vec2 ps = p + vec2(sin(p.y * 0.013) * 9.0 + sin(p.y * 0.051 + p.x * 0.02) * 4.0, sin(p.x * 0.021) * 6.0);
   g += (wv(ps, vec2(0.0, 1.0), 21.0, 0.018, t * 0.55) + wv(ps, vec2(0.38, 0.92), 13.0, 0.013, t * 0.6)) * uFoam;
   g *= 1.0 - smoothstep(150.0, 600.0, dCam);
+  /// looked along, only the faces of the waves that lean toward the eye are
+  /// seen, and they mirror a higher, darker part of the sky than still water
+  g -= normalize(toC.xz) * ch * 0.075 * (1.0 - smoothstep(0.02, 0.30, v.y)) * smoothstep(8.0, 90.0, dCam);
   vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
   float ndv = max(dot(N, v), 0.02);
   vec3 r = reflect(-v, N); r.y = abs(r.y);
@@ -50,6 +72,12 @@ void main(){
   /// low reflections are of the land round about: its colour, hazed
   vec3 land = mix(uGroundCol * 1.3, horizonAt(r, uFogCol, uSunDir), 0.35);
   sky = mix(land, sky, smoothstep(uRim * 0.55, uRim * 1.2 + 0.004, r.y));
+  /// what stands there, where it was drawn: along the mirrored ray, to things some way off
+  vec4 rq = uReflM * vec4(vW + vec3(r.x, max(r.y, 0.004), r.z) * (30.0 + dCam), 1.0);
+  vec2 ruv = rq.xy / max(rq.w, 0.001);
+  vec2 re = smoothstep(vec2(0.0), vec2(0.06), ruv) * (1.0 - smoothstep(vec2(0.94), vec2(1.0), ruv));
+  vec3 seen = min(texture2D(uRefl, ruv).rgb, vec3(12.0));
+  sky = mix(sky, seen, uReflOn * re.x * re.y * step(0.0, rq.w));
   vec2 bk = bakedRG(p);
   float sh = mix(1.0 - uShadow, 1.0, cloudShade(p, t)) * mix(0.03, 1.0, bk.x);
   /// what comes up out of the water: its own colour, lit, and the bed

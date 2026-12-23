@@ -126,11 +126,18 @@ function groundScans(P) {
   return { ground: ground, rock: T === 'canyon' || T === 'dunes' ? 'strata' : (/^(alpine|fjord|cascade)$/.test(B) ? 'granite' : 'crag') };
 }
 
+/* waves and smoke (assets/fx) */
+function fxKey(name) { return 'fx/' + name + (App.qTier > 0 ? '' : '-s') + '.webp'; }
 /* the files a place will ask for at this detail tier */
 function assetsFor(P) {
   var want = [], sky = pickSky(P, hourNow(P));
   if (sky) want.push(skyKey(sky));
   var G = groundScans(P);
-  want = want.concat(scanKeys(G.ground), scanKeys(G.rock), plantsFor(P));
+  want = want.concat(scanKeys(G.ground), scanKeys(G.rock), plantsFor(P), fxKey('puffs'));
+  if (P.waterY != null) want.push(fxKey('waves'));
+  if (P.falls || (P.terrainKind || P.biome.terrain) === 'cascade') want.push(fxKey('falls'));
+  /* the animals: herds where the ground suits them, ducks and herons on still water */
+  if (P.waterY != null) want.push(fxKey('beasts'), fxKey('beasts-n'));
+  else for (var h in HERDS) if (HERDS[h].biomes.indexOf(P.biomeKey) >= 0) { want.push(fxKey('beasts'), fxKey('beasts-n')); break; }
   return want;
 }

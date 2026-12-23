@@ -222,7 +222,7 @@ void main(){
     float verge = clamp((hw + 1.0 - pu.y) / fr + 0.5, 0.0, 1.0) * (1.0 - onR);
     float kAg = 1.0 - smoothstep(0.30, 0.85, fr * 6.0);
     float ag = mix(0.5, h2(floor(vW.xz * 6.0)), kAg);
-    vec3 tar = vec3(0.17, 0.17, 0.175) * (0.80 + 0.28 * ag + 0.30 * (dirt - 0.5) + 0.2 * (c2.g - cM.g));
+    vec3 tar = vec3(0.225, 0.222, 0.215) * (0.80 + 0.28 * ag + 0.30 * (dirt - 0.5) + 0.2 * (c2.g - cM.g));
     float lcR = abs(pu.y - 0.5 * uPathW);
     tar *= 1.0 + 0.10 * bandAA(lcR, 0.55, 1.15, fr) - 0.08 * bandAA(lcR, 0.0, 0.40, fr);
     tar = mix(tar, vec3(0.62, 0.62, 0.60) * (0.75 + 0.25 * ag), sqAA(pu.x, 9.0, 0.33, fr) * bandAA(pu.y, 0.0, 0.06, fr) * 0.85);
