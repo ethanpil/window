@@ -253,10 +253,13 @@ function solidMat(U, colour, opts) {
      a building's. kind 0 vertical boards, 1 log courses, 2 render, 3 coursed
      stone, 4 brick, 5 corrugated sheet. Lengths in metres in the object's own
      frame; the trim part (rib 1) is the roof. See the grain 4 branch below. */
-  var fac = opts.facade || {};
+  var fac = opts.facade || {}, scan = opts.scan && scanTex(opts.scan);
   return new THREE.ShaderMaterial({
+    defines: scan ? { SCAN: 1 } : {},
     extensions: { derivatives: true },
     uniforms: {
+      uScan: { value: scan && scan.map }, uScanN: { value: scan && scan.nor },
+      uScanM: { value: new THREE.Vector2(scan ? 1 / scan.m : 1, opts.scanK == null ? 1.2 : opts.scanK) },
       uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
       uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uShadow: U.uShadow, uShadowMap: U.uShadowMap, uShadowOrigin: U.uShadowOrigin, uShadowScale: U.uShadowScale,
       uBody: { value: new THREE.Color(colour) },

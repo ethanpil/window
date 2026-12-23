@@ -55,6 +55,7 @@ function buildTerrain(scene, P, R, U, H) {
   var desertK = TKt === 'dunes' ? (P.erg ? 1 : 2) : 0, DU = (desertK === 1 && P.dune) || {};
   var BT = (TKt === 'canyon' || desertK === 2) ? bedTable(P) : [], BT16 = [];
   for (var bq = 0; bq < 16; bq++) BT16.push(BT[bq] || null);
+  var GS = groundScans(P), gs = scanTex(GS.ground), rs = scanTex(GS.rock), scans = gs && rs;
   var uni = {
     uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
     uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uShadow: U.uShadow, uShadowMap: U.uShadowMap, uShadowOrigin: U.uShadowOrigin, uShadowScale: U.uShadowScale, uSnow: U.uSnow,
@@ -160,6 +161,8 @@ function buildTerrain(scene, P, R, U, H) {
     uWash: { value: P.pathKind === 'wash' ? 1.0 : 0.0 },
     uSalt: { value: TKt === 'salt' ? 1.0 : 0.0 },
     uMirage: U.uMirage,
+    uGnd: { value: scans && gs.map }, uGndN: { value: scans && gs.nor }, uRk: { value: scans && rs.map }, uRkN: { value: scans && rs.nor },
+    uScanM: { value: new THREE.Vector2(scans ? 1 / gs.m : 1, scans ? 1 / rs.m : 1) },
     uZenith: App.skyU.uZenith, uHorizon: App.skyU.uHorizon,
     uSkyCloud: App.skyU.uCloudTex, uSkyScale: App.skyU.uScale,
     uSkyCover: App.skyU.uCover, uSkySoft: App.skyU.uSoft, uSkyOff: App.skyU.uOff1,
@@ -167,6 +170,7 @@ function buildTerrain(scene, P, R, U, H) {
   };
   var mat = new THREE.ShaderMaterial({
     extensions: { derivatives: true },
+    defines: scans ? { SCAN: 1 } : {},
     uniforms: uni,
     vertexShader: GLSL['terrain.vert'],
     fragmentShader: shader('terrain.frag', {

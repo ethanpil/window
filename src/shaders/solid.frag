@@ -10,6 +10,10 @@ float bandLimit(float x, float freq){ float w = fwidth(x) * freq; return 1.0 - s
 varying vec3 vCol; varying float vRib; varying float vUp; varying float vSeed; varying vec3 vLocal; varying vec3 vNrm;
 varying vec3 vWp; varying vec3 vHaze; varying float vFogF; varying vec3 vMet; varying vec3 vNl; varying vec2 vToCam;
 uniform vec4 uFac; uniform vec3 uFac2;
+#ifdef SCAN
+#include "scan.glsl"
+uniform sampler2D uScan, uScanN; uniform vec2 uScanM;
+#endif
 float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 /// smooth value noise: a hash alone is constant across its cell, which
 /// is what made lichen come out as flat squares
@@ -20,9 +24,19 @@ float vn3(vec3 p){
              mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
 void main(){
-  float diff = max(dot(normalize(vNrm), normalize(uSunDir)), 0.0);
+  vec3 Nw = normalize(vNrm); float hollow = 1.0; vec3 det = vec3(1.0);
+#ifdef SCAN
+  {
+    vec3 bent;
+    det = scanTri(uScan, uScanN, vMet * uScanM.x + vSeed * 0.37, normalize(vNl), uScanM.y, bent, hollow);
+    float rc = cos(vSeed), rs = sin(vSeed);
+    Nw = normalize(vec3(bent.x * rc - bent.z * rs, bent.y, bent.x * rs + bent.z * rc));
+    hollow *= 1.0 + 0.45 * (Nw.y - normalize(vNrm).y);
+  }
+#endif
+  float diff = max(dot(Nw, normalize(uSunDir)), 0.0);
   float sh = mix(1.0 - uShadow, 1.0, cloudShade(vWp.xz, uTime)) * mix(0.03, 1.0, bakedSun(vWp, uLift));
-  vec3 c = mix(vCol + uBody * uSunCol * diff * 1.15 * sh * (1.0 - 0.25 * uWet), vHaze, vFogF);
+  vec3 c = mix((vCol * hollow + uBody * uSunCol * diff * 1.15 * sh * (1.0 - 0.25 * uWet)) * det, vHaze, vFogF);
   vec3 litC = c;
   /// a roof, a cap, a set of tyres: parts marked as trim take the second
   /// colour, keeping the light already worked out for them
@@ -134,6 +148,7 @@ void main(){
     float m1 = h3(floor(q * 3.2)), m2 = h3(floor(q * 9.0)), m3 = h3(floor(q * 31.0));
     float mottle = m1 * 0.55 + mix(0.5, m2, k9) * 0.45;
     vec3 ratio = uBody2 / max(uBody, vec3(0.02));
+#ifndef SCAN
     c = mix(c, c * ratio, mottle);
     c *= 1.0 + 0.28 * (m3 - 0.5) * k31;
     /// a product of two sines is a woven grid, which reads as banding. Cracks
@@ -151,6 +166,7 @@ void main(){
     float crack = 1.0 - smoothstep(0.02, 0.14, d2 - d1);
     c *= 1.0 - 0.30 * crack * kSeam;
     c *= 1.0 + 0.12 * (h3(vec3(cell, 1.7)) - 0.5) * kSeam;
+#endif
     /// each facet its own shade
     float upFace = smoothstep(0.35, 0.8, vNrm.y);
     /// Lichen was a hard step on a grid about three cells wide on a boulder,
@@ -169,7 +185,7 @@ void main(){
       c = mix(c, vec3(0.035, 0.022, 0.015) * (0.5 + 0.9 * length(litC) / max(length(uBody), 0.05)), vm * 0.55);
     } else {
     float lich = smoothstep(0.54, 0.78, lf);
-    c = mix(c, uLichen * (0.4 + 0.6 * length(litC) / max(length(uBody), 0.05)), lich * upFace * 0.70);
+    c = mix(c, mix(vec3(dot(uLichen, vec3(0.333))), uLichen, 0.6) * (0.4 + 0.6 * length(litC) / max(length(uBody), 0.05)), lich * upFace * 0.45);
     }
   } else if (uGrain > 0.5) {
     /// Bark is not a comb. This was a triangle wave at one fixed pitch with

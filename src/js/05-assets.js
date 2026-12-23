@@ -60,14 +60,18 @@ var Assets = {
   tex: function (key, opts) {
     var e = Assets.img[key];
     if (!e || e.state !== 'ok') return null;
-    if (e.tex) return e.tex;
+    if (e.tex) {
+      var an = (opts && opts.aniso === false) ? 1 : anisoNow();
+      if (e.tex.anisotropy !== an) { e.tex.anisotropy = an; e.tex.needsUpdate = true; }     /* the tier changed */
+      return e.tex;
+    }
     opts = opts || {};
     var t = new THREE.Texture(e.data);
     t.format = opts.alpha ? THREE.RGBAFormat : THREE.RGBFormat;
     if (opts.repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (opts.mirror) t.wrapS = THREE.MirroredRepeatWrapping;
     if (opts.flat) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
-    t.anisotropy = opts.aniso === false ? 1 : (App.maxAniso || 4);
+    t.anisotropy = opts.aniso === false ? 1 : anisoNow();
     t.needsUpdate = true;
     t.userData = { cacheKey: 'asset|' + key };       /* disposeDeep leaves it alone */
     e.tex = t;
@@ -92,9 +96,40 @@ var Assets = {
   }
 };
 
+/* How many samples a texture seen at a glancing angle may take. It is most of
+   the ground's cost (at 16, on every tap, more than all the rest of it), so it
+   goes by the detail tier. */
+function anisoNow() { return Math.min(App.maxAniso || 4, [2, 4, 8, 16][App.qTier] || 4); }
+/* A scanned surface (assets/ground, ground.json): its colour detail, its
+   normals and how many metres it covers; null if it did not come. */
+function scanKeys(name) {
+  var s = App.qTier > 0 ? '' : '-s';
+  return ['ground/' + name + s + '.webp', 'ground/' + name + '-n' + s + '.webp'];
+}
+function scanTex(name) {
+  var k = scanKeys(name), a = Assets.tex(k[0], { repeat: true }), b = Assets.tex(k[1], { repeat: true });
+  return a && b ? { map: a, nor: b, m: MANIFEST.ground[name].m } : null;
+}
+/* which scans a place is made of: what lies underfoot, and its rock */
+function groundScans(P) {
+  var B = P.biomeKey, T = P.terrainKind || P.biome.terrain, ground, snowy = P.baseSnow > 0.6 || (P.weather.snow > 0.5 && P.baseSnow > 0.3);
+  if (T === 'salt') ground = 'beach';
+  else if (T === 'dunes' && P.erg || T === 'oasis') ground = 'sand';
+  else if (T === 'dunes' || T === 'canyon') ground = 'stony';
+  else if (T === 'beach') ground = 'beach';
+  else if (snowy) ground = 'snow';
+  else if (B === 'autumn') ground = 'litter';
+  else if (B === 'lavender' || B === 'farmland' || B === 'terraces') ground = 'soil';
+  else if (/^(meadow|orchard|lakefront|flowerfield|blossom|river|urban|penthouse|bridge|cliffcoast|marsh)$/.test(B)) ground = 'turf';
+  else ground = 'wild';
+  return { ground: ground, rock: T === 'canyon' || T === 'dunes' ? 'strata' : (/^(alpine|fjord|cascade)$/.test(B) ? 'granite' : 'crag') };
+}
+
 /* the files a place will ask for at this detail tier */
 function assetsFor(P) {
   var want = [], sky = pickSky(P, hourNow(P));
   if (sky) want.push(skyKey(sky));
+  var G = groundScans(P);
+  want = want.concat(scanKeys(G.ground), scanKeys(G.rock));
   return want;
 }

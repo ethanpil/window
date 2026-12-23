@@ -4,7 +4,9 @@ uniform sampler2D tex; uniform vec2 uStep; uniform float uFirst; varying vec2 vU
 /// moves. On the first, each box counts for less the brighter it is, or a
 /// single glint on the water would throw a halo of its own.
 float wt(vec3 c){ return mix(1.0, 1.0 / (1.0 + max(c.r, max(c.g, c.b))), uFirst); }
-vec3 at(float x, float y){ return min(texture2D(tex, vUv + vec2(x, y) * uStep).rgb, vec3(40.0)); }
+/// a pixel that is not a number fails the test and counts as black: it would
+/// spread through every step below and take the whole frame with it
+vec3 at(float x, float y){ vec3 c = texture2D(tex, vUv + vec2(x, y) * uStep).rgb; return c.r + c.g + c.b >= 0.0 ? min(c, vec3(40.0)) : vec3(0.0); }
 void main(){
   vec3 a = at(-2.0, 2.0), b = at(0.0, 2.0), c = at(2.0, 2.0), d = at(-2.0, 0.0), e = at(0.0, 0.0), f = at(2.0, 0.0),
        g = at(-2.0, -2.0), h = at(0.0, -2.0), i = at(2.0, -2.0), j = at(-1.0, 1.0), k = at(1.0, 1.0), l = at(-1.0, -1.0), m = at(1.0, -1.0);

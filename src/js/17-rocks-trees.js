@@ -3,7 +3,8 @@ function rockTemplate(R, kind, blocky) {
   /* A boulder is rounded, a block is angular with a flat top, a slab lies
      long and low, a shard stands. Each vertex is pushed by its own noise, and
      the mesh is left unindexed so every face keeps its own flat normal. */
-  var detail = kind === 'boulder' ? 2 : 1;
+  /* with a scanned surface to carry the fine grain, the stone itself is round-shouldered */
+  var fine = !!scanTex(groundScans(App.P).rock), detail = fine ? 9 : (kind === 'boulder' ? 2 : 1);
   var geo = new THREE.IcosahedronGeometry(1, detail);
   var pos = geo.attributes.position, seed = R.int(1, 9999);
   var sx = kind === 'slab' ? R.range(1.3, 1.9) : R.range(0.8, 1.2);
@@ -30,7 +31,9 @@ function rockTemplate(R, kind, blocky) {
     }
     pos.setXYZ(i, xx, yy + sy * 0.55, zz);
   }
+  if (fine) geo = weldSphere(geo);
   geo.computeVertexNormals();
+  pos = geo.attributes.position;
   var g2 = new THREE.BufferGeometry();
   g2.setAttribute('position', geo.attributes.position);
   g2.setAttribute('normal', geo.attributes.normal);
@@ -38,12 +41,25 @@ function rockTemplate(R, kind, blocky) {
   g2.setIndex(geo.index);
   return g2;
 }
+/* an unindexed solid with its shared corners joined, so its light runs smoothly over it */
+function weldSphere(geo) {
+  var p = geo.attributes.position, seen = {}, pos = [], idx = [];
+  for (var i = 0; i < p.count; i++) {
+    var k = Math.round(p.getX(i) * 1e4) + ',' + Math.round(p.getY(i) * 1e4) + ',' + Math.round(p.getZ(i) * 1e4);
+    if (seen[k] == null) { seen[k] = pos.length / 3; pos.push(p.getX(i), p.getY(i), p.getZ(i)); }
+    idx.push(seen[k]);
+  }
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  return g;
+}
 function buildRocks(scene, P, R, U, H, spec) {
   var rc = new THREE.Color(P.rockCol);
   var second = rc.clone().offsetHSL(R.range(-0.04, 0.04), R.range(-0.1, 0.1), R.range(-0.16, 0.14));
   var lichen = R.pick(['#8f9a3c', '#b8a23a', '#c8742e', '#7f9560', '#9aa15a']);
   var dryRock = !!P.biome.dryAir && P.biome.ground === 'sand';
-  var mat = solidMat(U, P.rockCol, { rib: 0, grain: 2, body2: '#' + second.getHexString(), lichen: lichen, varnish: dryRock });
+  var mat = solidMat(U, P.rockCol, { rib: 0, grain: 2, body2: '#' + second.getHexString(), lichen: lichen, varnish: dryRock, scan: groundScans(P).rock, scanK: 1.5 });
   var kinds = dryRock ? ['block', 'block', 'slab', 'block', 'boulder'] : ['boulder', 'boulder', 'block', 'slab', 'shard'];
   var per = Math.ceil(spec.count / kinds.length);
   var lim = scatterLim(P);

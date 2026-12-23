@@ -60,6 +60,17 @@ float pathAmt(vec3 w){
 uniform vec3 uCamPos, uZenith, uHorizon, uCloudL, uCloudD;
 varying vec3 vW; varying vec3 vN; varying float vFog;
 #include "common.glsl"
+#ifdef SCAN
+#include "scan.glsl"
+#if __VERSION__ >= 300
+#define TEX(t, uv, dx, dy) textureGrad(t, uv, dx, dy)
+#define IF_SEEN(k) if (k)
+#else
+#define TEX(t, uv, dx, dy) texture2D(t, uv)
+#define IF_SEEN(k)
+#endif
+uniform sampler2D uGnd, uGndN, uRk, uRkN; uniform vec2 uScanM;
+#endif
 void main(){
   if (vW.z > -0.18) discard;                       /* nothing of the outside exists indoors */
   vec3 c = texture2D(uTex, vW.xz * 0.038).rgb, c0 = c;
@@ -134,10 +145,14 @@ void main(){
   c = mix(c, mix(c, uTip * 0.82, 0.35), far);
   /// bumpiness close in. Sampled unconditionally — inside a branch the mip
   /// level is undefined and some drivers pick a different one every frame.
+#ifdef SCAN
+  vec3 N2 = vN;                              /// the scan has the relief
+#else
   float e = 0.06;
   float hx = texture2D(uTex, (vW.xz + vec2(e, 0.0)) * 0.62 + vec2(0.77)).g - fine.g;
   float hz = texture2D(uTex, (vW.xz + vec2(0.0, e)) * 0.62 + vec2(0.77)).g - fine.g;
   vec3 N2 = normalize(vN + vec3(-hx, 0.0, -hz) * 1.6 * near);
+#endif
   /// Dunes. The mesh is metres across close in and tens of metres out, too
   /// coarse to hold a brink, so the light follows the dune field itself:
   /// its own normal, until a dune is only a few pixels long and the mesh's
@@ -146,6 +161,7 @@ void main(){
   /// the windward slopes only (a slip face is avalanched smooth), show
   /// when the sun is low across them; faded with their own footprint.
   float onPath = pathAmt(vW);
+  float wild = 1.0;                          /// 0 where it is paved over: the scans don't show there
   float slip = 0.0, duneY = 0.5, kDn = 0.0;
   if (uDuneA.x > 0.01) {
     vec4 dg = duneG(vW.xz, duneY);
@@ -204,7 +220,7 @@ void main(){
     tar *= 1.0 + 0.10 * bandAA(lcR, 0.55, 1.15, fr) - 0.08 * bandAA(lcR, 0.0, 0.40, fr);
     tar = mix(tar, vec3(0.62, 0.62, 0.60) * (0.75 + 0.25 * ag), sqAA(pu.x, 9.0, 0.33, fr) * bandAA(pu.y, 0.0, 0.06, fr) * 0.85);
     c = mix(c, c * vec3(0.70, 0.68, 0.62), verge * 0.8);
-    c = mix(c, tar, onR);
+    c = mix(c, tar, onR); wild = 1.0 - onR;
     onPath = 0.0;
   }
   /// a dry wash is floored with sand and gravel the floods have sorted
@@ -258,7 +274,7 @@ void main(){
     /// inside the kerb: a park or a garden with a street round it
     float inB = clamp(-ac / fq + 0.5, 0.0, 1.0), built = step(uCityBuilt, length(blk * uCity.z));
     cc = mix(cc, plaza, inB);
-    c = mix(c, cc, zone * (1.0 - inB * (1.0 - built)));
+    c = mix(c, cc, zone * (1.0 - inB * (1.0 - built))); wild *= 1.0 - zone * (1.0 - inB * (1.0 - built));
     /// a lamp every CITY_LAMP m down each pavement, staggered across the street
     float la = (fract((al + {{LAMP_HALF}} * step(0.0, ns ? sg.x : sg.y)) / {{LAMP}}) - 0.5) * {{LAMP}}, lx = ac - sk + {{LAMP_IN}};
     float r2 = la * la + lx * lx;
@@ -362,6 +378,9 @@ void main(){
   /// direction is undefined and flips across it: hand over to the
   /// ground's top-down first tap, already fetched
   bb = mix(c0.gr, bb, smoothstep(0.04, 0.20, length(vN.xz)));
+#ifdef SCAN
+  bb = mix(vec2(0.46, 0.44), bb, 0.3);      /// the scan carries the grain; this only the broad stains
+#endif
   float rmod = bb.x;
   float gully = smoothstep(0.08, 0.2, bb.x - bb.y);
   vec3 rockC = (uStrata > 0.5 ? bedC * mix(1.06, 0.90, hardB) : uRock) * (0.70 + 0.65 * rmod) * (1.0 - 0.26 * gully) * (1.0 - 0.22 * smoothstep(0.42, 0.22, rmod));
@@ -386,7 +405,9 @@ void main(){
   vec3 Nb = normalize(abs(det) * vN - sg);
   /// the bump is the texture's slope per pixel, so it fades once a pixel
   /// spans more than the grain it was cut from
+#ifndef SCAN
   N2 = normalize(mix(N2, Nb, rockW * 0.8 * step(1e-9, abs(det)) * (1.0 - smoothstep(0.30, 0.85, fwW * 0.6))));
+#endif
   if (uSalt > 0.5) {
     vec3 sgS = sign(det) * (dFdx(saltH) * r1 + dFdy(saltH) * r2);
     N2 = normalize(mix(N2, normalize(abs(det) * vN - sgS), 0.8 * step(1e-9, abs(det))));
@@ -439,6 +460,59 @@ void main(){
   float diff = max(dot(N2, normalize(uSunDir)), 0.0);
   vec3 light = bk.y * hemi(N2, uAmbCol * 1.15) + uSunCol * diff * 1.25 * sh;
   c = lin(c);
+  float cav = 1.0;
+#ifdef SCAN
+  {
+    /// The ground: the scan twice, the second turned and larger, trading
+    /// places in patches so no tile is seen to repeat; and a third, many
+    /// metres across, that is still there when the first two have blurred out.
+    /// Read only where they show: the reads sit in branches, so each is told
+    /// how fast its place moves across the screen (WebGL1 cannot be, and
+    /// reads them all).
+    float kGd = (1.0 - rockW) * wild, kRk = rockW * wild;
+    vec3 nm = vec3(0.5, 0.5, 1.0);
+    vec2 sx = dpx.xz * uScanM.x, sy = dpy.xz * uScanM.x;
+    IF_SEEN(kGd > 0.004) {
+      vec2 g1 = vW.xz * uScanM.x, g2 = rxz * uScanM.x * 0.73 + vec2(0.37, 0.61), g3 = rxz.yx * uScanM.x * 0.083 + vec2(0.11, 0.83);
+      float tr = smoothstep(0.35, 0.65, lieN * 0.6 + dirt * 0.4);
+      vec3 d = mix(scanCol(TEX(uGnd, g1, sx, sy).rgb), scanCol(TEX(uGnd, g2, sx * 0.73, sy * 0.73).rgb), tr);
+      d *= mix(1.0, dot(scanCol(TEX(uGnd, g3, sx * 0.083, sy * 0.083).rgb), vec3(0.333)), 0.55);
+      nm = TEX(uGndN, g1, sx, sy).rgb;
+      c *= mix(vec3(1.0), d, kGd);
+      N2 += vec3(nm.x * 2.0 - 1.0, 0.0, nm.y * 2.0 - 1.0) * kGd * 0.9;
+    }
+    float rao = 1.0;
+    IF_SEEN(kRk > 0.004) {
+      /// Steep rock, from the side it mostly faces, at two sizes: the crags of
+      /// the face and the stone up close.
+      vec2 ws = vN.xz * vN.xz; ws *= ws; ws /= ws.x + ws.y + 1e-5;
+      vec2 pa = vec2(vW.z, vW.y) * uScanM.y, pb = vec2(vW.x, vW.y) * uScanM.y;
+      vec2 ax = dpx.zy * uScanM.y, ay = dpy.zy * uScanM.y, bx = dpx.xy * uScanM.y, by = dpy.xy * uScanM.y;
+      vec3 rB = vec3(0.0), fN = vec3(0.0), rA = vec3(0.0), sN = vec3(0.0), t;
+      IF_SEEN(ws.x > 0.02) {
+        rB += scanCol(TEX(uRk, pa * 0.137 + 0.31, ax * 0.137, ay * 0.137).rgb) * ws.x;
+        t = TEX(uRkN, pa * 0.137 + 0.31, ax * 0.137, ay * 0.137).rgb; fN += vec3(0.0, t.y - 0.5, t.x - 0.5) * ws.x; rao -= (1.0 - t.b) * ws.x;
+        rA += scanCol(TEX(uRk, pa, ax, ay).rgb) * ws.x;
+        t = TEX(uRkN, pa, ax, ay).rgb; sN += vec3(0.0, t.y - 0.5, t.x - 0.5) * ws.x;
+      }
+      IF_SEEN(ws.y > 0.02) {
+        rB += scanCol(TEX(uRk, pb * 0.137 + 0.31, bx * 0.137, by * 0.137).rgb) * ws.y;
+        t = TEX(uRkN, pb * 0.137 + 0.31, bx * 0.137, by * 0.137).rgb; fN += vec3(t.x - 0.5, t.y - 0.5, 0.0) * ws.y; rao -= (1.0 - t.b) * ws.y;
+        rA += scanCol(TEX(uRk, pb, bx, by).rgb) * ws.y;
+        t = TEX(uRkN, pb, bx, by).rgb; sN += vec3(t.x - 0.5, t.y - 0.5, 0.0) * ws.y;
+      }
+      /// far off, one tile is a hand wide and its repeats would knit: the
+      /// big crags carry the face
+      float away = smoothstep(50.0, 220.0, dC);
+      c *= mix(vec3(1.0), mix(rA, vec3(1.0), 0.75 * away) * mix(vec3(1.0), rB, 0.8), kRk);
+      N2 += (sN * 2.0 * (1.0 - away) + fN * 3.2) * kRk * 1.5;
+    }
+    N2 = normalize(N2);
+    cav = mix(1.0, nm.b, kGd * 0.7) * mix(1.0, rao, kRk * 0.8);
+    float dN = max(dot(N2, normalize(uSunDir)), 0.0);
+    light = cav * bk.y * hemi(N2, uAmbCol * 1.15) + uSunCol * dN * 1.25 * sh * mix(1.0, cav, 0.4);
+  }
+#endif
   vec3 lit = c * light;
   lit += c * vec3(1.0, 0.80, 0.56) * pool * uNight * 1.8;
   /// looking into a low sun across grass, the blades glow with it

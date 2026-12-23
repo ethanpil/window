@@ -116,12 +116,16 @@ function updateWeather(t) {
 
   var S = App.skyU, PK = S.uPhotoK.value;
   if (ph) {
+    /* exposed for the scene, as a photographer would: dark ground opens the
+       lens a little, snow and pale sand close it */
+    var ground = lerp(App.albedo.r * 0.3 + App.albedo.g * 0.6 + App.albedo.b * 0.1, 0.8, smoothstep(0.30, 0.80, U.uSnow.value));
+    var eye = ph.eye * clamp(Math.pow(0.13 / Math.max(ground, 0.01), 0.28), 0.74, 1.65);
     /* the light of the picture itself, breathing a little */
-    var lum = ph.eye * ph.k * (1 - 0.10 * mood) * (1 + 0.05 * Math.sin(t / P.driftPeriod * 6.283 + P.driftPhase));
+    var lum = eye * ph.k * (1 - 0.10 * mood) * (1 + 0.05 * Math.sin(t / P.driftPeriod * 6.283 + P.driftPhase));
     PK.set(ph.tint[0], ph.tint[1], ph.tint[2]).multiplyScalar(lum);
     U.uAmbCol.value.setRGB(ph.e.amb[0] * PK.x, ph.e.amb[1] * PK.y, ph.e.amb[2] * PK.z);
-    if (ph.night) U.uSunCol.value.setRGB(MOONLIGHT[0], MOONLIGHT[1], MOONLIGHT[2]).multiplyScalar(0.085 * ph.eye * lightMul * (ph.stars ? ph.e.sun : 0.5));
-    else sunlight(U.uSunCol.value, elev * 180 / Math.PI).multiplyScalar(2.6 * ph.eye * ph.e.sun * (ph.grey ? ph.k * lightMul : 1 - 0.08 * mood));
+    if (ph.night) U.uSunCol.value.setRGB(MOONLIGHT[0], MOONLIGHT[1], MOONLIGHT[2]).multiplyScalar(0.085 * eye * lightMul * (ph.stars ? ph.e.sun : 0.5));
+    else sunlight(U.uSunCol.value, elev * 180 / Math.PI).multiplyScalar(2.6 * eye * ph.e.sun * (ph.grey ? ph.k * lightMul : 1 - 0.08 * mood));
   } else {
     mixLight(U.uSunCol.value, A.sun, B.sun, k, sunI * 2.5);
     desat(U.uSunCol.value, W.desat * 0.7);
@@ -133,7 +137,7 @@ function updateWeather(t) {
   /* a city's own air shows in dry weather; rain and snow wash it out */
   var cityAir = P.cityHaze && !W.rain && !W.snow;
   U.uFogDensity.value = W.fogD * P.hazeMul * (0.72 + 0.55 * mood) * (cityAir ? P.cityHazeK : 1)
-    * (P.dryClear ? 0.5 : 1) * (ph ? 0.72 : 1);   /* a photographed horizon carries its own haze */
+    * (P.dryClear ? 0.5 : 1) * (P.biomeKey === 'canyon' || P.biomeKey === 'alpine' ? 0.6 : 1) * (ph ? 0.72 : 1);   /* a photographed horizon carries its own haze */
   /* the glow in the haze toward the sun needs a sun to glow from */
   U.uHazeK.value = clamp(lightMul * 1.15, 0, 1) * (0.3 + 0.7 * W.cover);   /* cover is high for a clear sky */
   /* a rainbow needs rain in the air, a low sun, and the sun behind the window */

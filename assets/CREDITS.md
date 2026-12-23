@@ -9,3 +9,10 @@ Photographed as HDRIs and published by [Poly Haven](https://polyhaven.com/hdris/
 (CC0). `sky/sky.json` names the source of
 each (`src`). `tools/bake/skies.py` takes the part of the sky the window can
 see, measures its light, and packs it.
+
+## Ground and rock — `ground/`
+
+Scans from [Poly Haven](https://polyhaven.com/textures) and
+[ambientCG](https://ambientcg.com) (`turf`), CC0. `ground/ground.json` names the
+source of each. `tools/bake/ground.py` keeps how each departs from its own mean
+colour, so the place's palette still sets the hue.

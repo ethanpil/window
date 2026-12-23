@@ -27,7 +27,7 @@ function cnv(w, h) {
 function tex(canvas, repeat) {
   var t = new THREE.CanvasTexture(canvas);
   if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
-  t.anisotropy = App.maxAniso || 4;
+  t.anisotropy = anisoNow();
   return t;
 }
 function hexToRgb(hex) {

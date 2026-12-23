@@ -436,13 +436,23 @@ function tintHex(hex, dh, ds, dl) {
    sand palettes), soilG 0 keeps soil and dry; plant colours always tint. */
 function tintPalette(pal, SEA, sandG, soilG) {
   return {
-    name: pal.name, base: seasonHex(pal.base, SEA, sandG),
-    tip: seasonHex(pal.tip, SEA, sandG),
+    name: pal.name, base: leafy(seasonHex(pal.base, SEA, sandG)),
+    tip: leafy(seasonHex(pal.tip, SEA, sandG)),
     soil: tintHex(pal.soil, SEA.hue * 0.4 * soilG, SEA.sat * 0.4 * soilG, SEA.light * 0.5 * soilG),
-    dry: seasonHex(pal.dry, SEA, 0.5 * soilG),
-    cb: pal.cb ? seasonHex(pal.cb, SEA, 1) : null,
-    ct: pal.ct ? seasonHex(pal.ct, SEA, 1) : null
+    dry: leafy(seasonHex(pal.dry, SEA, 0.5 * soilG)),
+    cb: pal.cb ? leafy(seasonHex(pal.cb, SEA, 1)) : null,
+    ct: pal.ct ? leafy(seasonHex(pal.ct, SEA, 1)) : null
   };
+}
+/* Greens as a camera sees them in real light: a living leaf is darker and
+   yellower than the green one would pick, and far less vivid. Other colours
+   pass through. */
+function leafy(hex) {
+  var c = new THREE.Color(hex), h = {};
+  c.getHSL(h);
+  var g = smoothstep(0.13, 0.20, h.h) * (1 - smoothstep(0.42, 0.50, h.h));
+  if (g <= 0) return hex;
+  return '#' + c.setHSL(lerp(h.h, Math.min(h.h, 0.235), 0.6 * g), h.s * lerp(1, 0.74, g), h.l * lerp(1, 0.80, g)).getHexString();
 }
 function seasonHex(hex, SEA, k) {
   if (SEA.toward == null) return tintHex(hex, SEA.hue * k, SEA.sat * k, SEA.light * k);
