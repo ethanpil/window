@@ -63,4 +63,5 @@ function guessTier(gl) {
   if (/intel.*(hd graphics|gma)|geforce [2-7]\d\d\b/i.test(name) && !/iris|uhd/i.test(name)) return 0;
   return 1;
 }
-
+/* the most detail auto may try: a phone's screen shows no more */
+function topTier() { return Math.min(window.screen.width, window.screen.height) < 600 ? 2 : QUALITY.length - 1; }

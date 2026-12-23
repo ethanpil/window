@@ -242,7 +242,7 @@ function buildWorld(seed) {
   App.t = App.pendingT != null ? App.pendingT : RNG(P.base + '/clock' + (P.nonce ? '/' + P.nonce : '')).range(0, 500);
   App.pendingT = null;
   App._wxT = null;
-  App.elapsed = 0;
+  App.elapsed = App.keepElapsed || 0; App.keepElapsed = 0;
   App.nextFlash = null; App.flash = 0; App.flashAgain = null;
   var WS = RNG(P.base + '/wet');
   App.wetness = P.weather.rain > 0 ? 1 : (WS.f() < 0.18 ? WS.range(0.4, 1) : 0);
@@ -306,13 +306,15 @@ function start() {
     if (e.matches) { App.mouseMotion = false; App.pointer.tx = 0; App.pointer.ty = 0; }
     updateHUD(App.P);
   });
-  /* the tier chosen; in auto, the one found last time, or a guess */
+  /* the tier chosen; in auto, the one found last time, or a guess. A limit
+     met more than a week ago is tried again: it may have been a slow day */
   App.qAuto = Prefs.get('qAuto', true);
-  var small = Math.min(window.screen.width, window.screen.height) < 600, found = Prefs.get('qFound', null) || [guessTier(renderer.getContext()), small ? 2 : 3];
-  App.qCap = clamp(found[1], 0, QUALITY.length - 1);
+  var found = Prefs.get('qFound', null) || [guessTier(renderer.getContext()), topTier(), 0];
+  App.qCap = Date.now() - found[2] < 6048e5 ? clamp(found[1], 0, topTier()) : topTier();
   App.qTier = clamp(App.qAuto ? found[0] : Prefs.get('qTier', found[0]), 0, QUALITY.length - 1);
   App.qChanges = 0;
-  App.qSettle = App.qGood = App.gaveBack = 0;
+  App.qSettle = App.qGood = App.gaveBack = App.gov = 0;
+  App.qTrial = false;
   App.qWait = 6;
   App.pointer = { x: 0, y: 0, tx: 0, ty: 0 };
 

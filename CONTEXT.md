@@ -694,8 +694,8 @@ don't interleave, and inside the sky sphere (3,000 m).
 the loop, corrects it. Slow frames shed pixels, then instances. Most screens show
 16.7 ms however fast the machine is, so spare time can only be found by trying:
 quality is given back when frames are steady, and each failed try makes the next
-wait three times longer. In auto the tier climbs the same way, and the one that
-proved too much is remembered (`qFound` in `Prefs`) so it is not tried again.
+wait three times longer. In auto the tier climbs the same way, on trial: one that
+cannot run whole is given up and not tried again for a week (`qFound` in `Prefs`).
 
 `qualityRatio` picks drawn pixels per CSS pixel: the tier's own, within a range
 of megapixels, so a phone is sharp at a low tier and a 5K monitor is not slow.

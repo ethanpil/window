@@ -96,16 +96,21 @@ function loop() {
     }
   }
 
-  govern(t, dt);
+  govern(dt);
 }
 
 /* Keep it smooth. Slow frames shed pixels, then blades, and give them back
    once there is time again; on most screens a frame never takes less than
    16.7 ms, so "time again" can only be found by trying. Each try that fails
-   makes the next one wait longer. In auto the detail tier settles the same
-   way: it steps down when shedding was not enough, steps up after a good
-   steady spell, and remembers the tier that proved too much. */
-function govern(t, dt) {
+   makes the next one wait longer. It keeps its own time (App.gov), which no
+   new world resets.
+   In auto the detail tier settles the same way. It steps down when shedding was
+   not enough. After a good steady spell it steps up, on trial: a tier that
+   cannot run whole is given up again, and is not tried for a week. A tier is
+   only written down once it has proved itself, so one that brings the page down
+   is not where the next visit starts. */
+function govern(dt) {
+  var t = App.gov += dt;
   App.frameAvg = App.frameAvg * 0.94 + (dt * 1000) * 0.06;
   if (t - App.lastChange > 2.4) {
     if (App.frameAvg > 26 && App.quality < 3) {
@@ -115,26 +120,35 @@ function govern(t, dt) {
       App.quality--; applyQuality(); App.lastChange = App.gaveBack = t;
     }
   }
-  if (!App.qAuto || switching || App.waiting || App.qChanges > 7) return;
+  if (!App.qAuto || switching || App.waiting) return;
   App.qSettle += dt;
   if (App.frameAvg > 19 || App.quality > 0) App.qGood = 0; else App.qGood += dt;
-  var want = App.qTier;
-  if (App.qSettle > 5 && App.frameAvg > (App.quality > 2 ? 26 : 30) && App.quality > 1 && want > 0) { want--; App.qCap = want; }
-  else if (App.qGood > (App.frameAvg < 11 ? 5 : 14) && want < App.qCap) want++;
-  if (want === App.qTier) return;
-  App.qChanges++;
-  Prefs.set('qFound', [want, App.qCap]);
-  setTier(want, true);
+  var tier = App.qTier, slow = App.frameAvg > (App.quality > 2 ? 26 : 30) && App.quality > 1;
+  if (App.qTrial && App.qGood > 15) { App.qTrial = false; saveFound(tier, App.qCap); }
+  if (App.qTrial ? App.qSettle > 10 && App.qGood < 2 : App.qSettle > 5 && slow && tier > 0) {
+    App.qTrial = false;
+    App.qCap = tier - 1;
+    saveFound(tier - 1, App.qCap);
+    setTier(tier - 1, true);
+  } else if (!App.qTrial && App.qChanges < 8 && tier < App.qCap && App.qGood > (App.frameAvg < 11 ? 5 : 14)) {
+    App.qChanges++;
+    saveFound(tier, tier);
+    setTier(tier + 1, true);
+    App.qTrial = true;
+  }
 }
+function saveFound(tier, cap) { Prefs.set('qFound', [tier, cap, Date.now()]); }
 
 function setTier(tier, keepAuto) {
   if (switching) return;
   var seed = App.P.seed;
   App.qTier = tier;
-  if (!keepAuto) { App.qAuto = false; App.qChanges = 99; }
+  App.qTrial = false;
+  if (!keepAuto) App.qAuto = false;
   App.quality = 0;
   App.frameAvg = 16;
   App.qSettle = App.qGood = App.gaveBack = 0;
+  App.pendingT = App.t; App.keepElapsed = App.elapsed;      /* the same place at the same moment */
   updateHUD(App.P);
   transition(null, 320, seed);
 }

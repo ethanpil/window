@@ -301,9 +301,11 @@ function bindUI() {
     var cur = App.qAuto ? 0 : App.qTier + 1;
     var next = (cur + 1) % Q_STEPS.length;
     if (next === 0) {
-      App.qAuto = true; App.qChanges = 0; App.qSettle = App.qGood = 0; App.qCap = 3;
+      App.qAuto = true; App.qChanges = 0; App.qSettle = App.qGood = 0; App.qCap = topTier(); App.qWait = 6;
       Prefs.set('qAuto', true);
+      Prefs.set('qFound', null);
       updateHUD(App.P);
+      if (App.qTier > App.qCap) whenFree(function () { setTier(App.qCap, true); });
     } else {
       Prefs.set('qAuto', false);
       Prefs.set('qTier', next - 1);
