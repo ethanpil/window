@@ -1,5 +1,6 @@
 """Ground and rock: scans to detail maps.  python -I ground.py <downloads> <assets/ground>
                                     ... or <downloads> <assets/room> room
+Names after the sheet's bake only those.
 
 A place keeps its own palette, so what is taken from a scan is how it departs
 from its mean colour: <key>.webp holds sqrt(colour / mean) / 2 a channel, linear
@@ -23,6 +24,13 @@ GROUNDS = {  # key: (folder, metres across, pull toward grey 0..1, how much of t
   'granite': ('ground/marble_cliff_05', 17.0, .2, .8),
   'crag':    ('ground/rock_face_03', 6.0, .3, .8),
   'strata':  ('ground/cliff_side', 7.0, .3, .8),
+  # what things are built of, courses level
+  'ashlar':  ('walls/stone_brick_wall_001', 2.5, .4, .3),
+  'brick':   ('walls/red_bricks_04', 2.5, .2, .3),
+  'boards':  ('walls/weathered_plank_siding', 1.57, .5, .4),
+  'tiles':   ('walls/roof_07', 2.0, .35, .3),
+  'slates':  ('walls/roof_slates_03', 3.0, .5, .3),
+  'concrete': ('walls/concrete_wall_004', 4.0, .6, .5),
 }
 ROOM = {     # the inside of the room (assets/room): grain runs along x
   'oak':     ('oak_veneer_01', 1.4, .2, .9, 'turn'),
@@ -49,9 +57,10 @@ def blur(a, s):   # a tile's blur wraps round
     b = cv2.copyMakeBorder(a, k, k, k, k, cv2.BORDER_WRAP)
     return cv2.GaussianBlur(b, (0, 0), s)[k:-k, k:-k]
 
-def main(src, out, sheet='ground'):
-    os.makedirs(out, exist_ok=True); meta = {}
+def main(src, out, sheet='ground', *only):
+    os.makedirs(out, exist_ok=True); fj = os.path.join(out, sheet + '.json'); meta = json.load(open(fj)) if only else {}
     for key, (d, metres, grey, broad, *turn) in {'ground': GROUNDS, 'room': ROOM}[sheet].items():
+        if only and key not in only: continue
         d = os.path.join(src, d)
         col = shrink(lin(load(find(d, 'diff.jpg', '*_Color.jpg'), 0)), SIZE)
         nor = shrink(load(find(d, 'nor.jpg', '*_NormalGL.jpg'), 0), SIZE)
@@ -78,6 +87,6 @@ def main(src, out, sheet='ground'):
                     os.path.join(out, key + name + suf + '.webp'), quality=q + (72 if name else 76), method=6)
         meta[key] = {'m': metres, 'src': os.path.basename(d)}
         print(key, [os.path.getsize(os.path.join(out, key + x + '.webp')) // 1024 for x in ('', '-n', '-s', '-n-s')], 'KB', flush=True)
-    json.dump(meta, open(os.path.join(out, sheet + '.json'), 'w'), separators=(',', ':'))
+    json.dump(meta, open(fj, 'w'), separators=(',', ':'))
 
 main(*sys.argv[1:])

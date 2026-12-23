@@ -2,24 +2,39 @@
    Seen from above, roofs are most of what there is, and they were flat lids. */
 function buildRoofs(scene, P, R, U, items) {
   var B = { pos: [], nor: [], idx: [], rib: [] };
-  pushCyl(B, 0, 0, 0, 0.5, 0.42, 1.0, 12);            /* a timber water tank */
-  pushCone(B, 0, 1.0, 0, 0.55, 0.30, 12);
+  pushCyl(B, 0, 0, 0, 0.5, 0.47, 1.0, 20);            /* a timber water tank, hooped, under a cone */
+  for (var hp0 = 0; hp0 < 5; hp0++) pushCyl(B, 0, 0.08 + hp0 * 0.19 * (0.8 + hp0 * 0.05), 0, 0.512 - 0.006 * hp0, 0.51 - 0.006 * hp0, 0.022, 20);
+  pushCone(B, 0, 0.99, 0, 0.55, 0.30, 20);
+  pushBox(B, 0, -0.04, 0, 0.44, 0.04, 0.44, 0);
   for (var l = 0; l < 4; l++) {
-    var la = l * 1.5708 + 0.785;
-    pushBox(B, Math.cos(la) * 0.38, -0.55, Math.sin(la) * 0.38, 0.045, 0.55, 0.045, 0);
+    var la = l * 1.5708 + 0.785, tie = Math.atan2(0.9, 0.55);
+    pushBox(B, Math.cos(la) * 0.39, -0.58, Math.sin(la) * 0.39, 0.03, 0.53, 0.03, 0);
+    var lm = l * 1.5708, ln = Math.sqrt(0.9 * 0.9 + 0.55 * 0.55) * 0.5;
+    for (var tq = -1; tq <= 1; tq += 2) pushBox(B, Math.cos(lm) * 0.276, -0.58, Math.sin(lm) * 0.276, ln, 0.012, 0.012, lm + 1.5708, tie * tq);
   }
   var tank = finishGeo(B);
+  /* plant on the roof: a housing on a kerb, its louvred sides sunk behind
+     corner posts, a lid, and fans in drums along the top */
   var C = { pos: [], nor: [], idx: [], rib: [] };
-  pushBox(C, 0, 0.5, 0, 0.5, 0.5, 0.5, 0);            /* a plant room */
+  pushBox(C, 0, 0.03, 0, 0.5, 0.03, 0.5, 0);
+  pushBox(C, 0, 0.47, 0, 0.47, 0.43, 0.47, 0);
+  for (l = 0; l < 4; l++) pushBox(C, (l & 1 ? 1 : -1) * 0.475, 0.47, (l & 2 ? 1 : -1) * 0.475, 0.022, 0.43, 0.022, 0);
+  for (l = 0; l < 6; l++) pushBox(C, 0, 0.16 + l * 0.12, 0, 0.482, 0.022, 0.482, 0);
+  pushBox(C, 0, 0.905, 0, 0.50, 0.018, 0.50, 0);
+  var trimC = [C.rib.length];
+  for (l = -1; l <= 1; l += 2) { pushCyl(C, l * 0.23, 0.92, 0, 0.17, 0.18, 0.08, 16); pushCyl(C, l * 0.23, 0.985, 0, 0.16, 0.0, 0.0005, 16); }
+  trimC.push(C.rib.length);
+  for (l = 0; l < C.rib.length; l++) C.rib[l] = l >= trimC[0] ? 1 : 0;
   var hut = finishGeo(C);
   var D = { pos: [], nor: [], idx: [], rib: [] };
-  pushCyl(D, 0, 0, 0, 0.035, 0.02, 1.0, 6);           /* an aerial */
-  pushBox(D, 0, 0.62, 0, 0.02, 0.02, 0.24, 0);
-  pushBox(D, 0, 0.80, 0, 0.02, 0.02, 0.17, 0);
+  pushCyl(D, 0, 0, 0, 0.022, 0.010, 1.0, 8);          /* an aerial: a mast, its dipoles, a dish and stays */
+  for (l = 0; l < 5; l++) pushBox(D, 0, 0.55 + l * 0.09, 0, 0.006, 0.006, 0.13 - l * 0.014, l * 1.5708);
+  pushCyl(D, 0.05, 0.40, 0, 0.05, 0.05, 0.09, 10);
+  for (l = 0; l < 3; l++) { var ga = l * 2.0944, gl = Math.sqrt(0.6 * 0.6 + 0.22 * 0.22) * 0.5; pushBox(D, Math.cos(ga) * 0.11, 0.30, -Math.sin(ga) * 0.11, gl, 0.0025, 0.0025, ga, -Math.atan2(0.6, 0.22)); }
   var mast = finishGeo(D);
   var E = { pos: [], nor: [], idx: [], rib: [] };
-  pushCyl(E, 0, 0, 0, 0.5, 0.36, 0.12, 8);            /* a spire on a drum */
-  pushCone(E, 0, 0.12, 0, 0.36, 0.88, 8);
+  pushCyl(E, 0, 0, 0, 0.5, 0.44, 0.10, 20); pushCyl(E, 0, 0.10, 0, 0.36, 0.30, 0.12, 20); pushCyl(E, 0, 0.22, 0, 0.20, 0.10, 0.22, 20);      /* a spire stepped up from its drums */
+  pushCyl(E, 0, 0.44, 0, 0.05, 0.035, 0.28, 10); pushCyl(E, 0, 0.72, 0, 0.018, 0.006, 0.28, 6);
   var spireG = finishGeo(E);
 
   var tanks = [], huts = [], masts = [], spires = [];
@@ -60,7 +75,7 @@ function buildRoofs(scene, P, R, U, items) {
     }
   }
   var mt = solidMat(U, '#8a7a62', { rib: 0, grain: 1, spines: 0, barkN: 20, barkPlate: 6 });
-  var mh = solidMat(U, '#9a9a98', { rib: 0, grain: 0, spines: 0, body2: '#7d7d7b' });
+  var mh = solidMat(U, '#8b8c8a', { rib: 0, grain: 0, spines: 0, body2: '#4a4c4d', twoTone: 1 });
   var mm = solidMat(U, '#6f7276', { rib: 0, grain: 0, spines: 0 });
   if (tanks.length) instanceSolid(scene, tank, tanks, mt);
   if (huts.length) instanceSolid(scene, hut, huts, mh);

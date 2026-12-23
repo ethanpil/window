@@ -119,15 +119,15 @@ var LANDMARKS = {
 /* What each landmark is built of, for solidMat's facade grain (metres). */
 var LANDMARK_FACADE = {
   barn:       { kind: 0, win: 0.25, bay: 3.2, roof: 1, doorW: 3.0, doorH: 3.2 },
-  house:      { kind: 2, win: 0.85, bay: 2.6, roof: 0, doorW: 1.0, doorH: 2.1 },
-  cabin:      { kind: 1, win: 0.6, bay: 2.4, roof: 0, doorW: 0.9, doorH: 2.0 },
+  house:      { kind: 3, win: 0.85, bay: 2.6, roof: 0, doorW: 1.0, doorH: 2.1 },
+  cabin:      { kind: 1, win: 0.6, bay: 2.4, roof: 0, lit: 1, doorW: 0.9, doorH: 2.0 },
   tower:      { kind: 3, win: 0.12, bay: 2.2, roof: 0, doorW: 1.0, doorH: 2.0 },
   windmill:   { kind: 2, win: 0.22, bay: 2.5, roof: 0, doorW: 1.0, doorH: 2.0, round: 1 },
   lighthouse: { kind: 2, win: 0.18, bay: 2.0, roof: 1, doorW: 0.9, doorH: 2.0, round: 1 },
   silo:       { kind: 5, win: 0, bay: 3, roof: 1, doorW: 0, round: 1 },
   smokestack: { kind: 4, win: 0.15, bay: 2.4, roof: 0, doorW: 0, round: 1 },
   watertank:  { kind: 5, win: 0, bay: 3, roof: 1, doorW: 0, round: 1 },
-  pagoda:     { kind: 0, win: 0.3, bay: 2.0, roof: 0, doorW: 1.2, doorH: 2.2 },
+  pagoda:     { kind: 0, win: 0.3, bay: 2.0, roof: 0, tiles: 'tiles', doorW: 1.2, doorH: 2.2 },
   jetty:      { kind: 0, win: 0, bay: 3, roof: 0, doorW: 0 }
 };
 /* Where the windshaft sits on the tower, in the same units as landmarkGeo. */
@@ -137,18 +137,24 @@ var WINDMILL_HUB = [0, 0.74, -0.22];
    lattice is what reads as a mill rather than as a mast with arms. */
 function windmillSailGeo() {
   var B = { pos: [], nor: [], idx: [], rib: [] }, i, k;
-  var len = 0.46;
+  var len = 0.52, cloth = [];
   for (i = 0; i < 4; i++) {
     var a = i * 1.5708;
     /* the stock, running from the hub out to the tip */
-    pushBox(B, Math.cos(a) * len * 0.5, Math.sin(a) * len * 0.5, 0, len * 0.5, 0.017, 0.014, 0, a);
-    /* the bars across it, shorter toward the tip */
-    for (k = 1; k <= 5; k++) {
-      var t = k / 5.6, w = 0.085 * (1 - t * 0.4);
-      pushBox(B, Math.cos(a) * len * t, Math.sin(a) * len * t, 0, 0.011, w, 0.010, 0, a);
-    }
+    pushBox(B, Math.cos(a) * len * 0.5, Math.sin(a) * len * 0.5, 0, len * 0.5, 0.010, 0.010, 0, a);
+    /* the sail: a lattice on the trailing side of the stock and a narrow
+       board on the leading one, wider out from the hub, a cloth on half of it */
+    var ca = Math.cos(a), sa = Math.sin(a), at = function (u, v, hu, hv, z) { pushBox(B, ca * u - sa * v, sa * u + ca * v, z || 0, hu, hv, 0.004, 0, a); };
+    for (k = 0; k <= 9; k++) at(len * (0.24 + 0.76 * k / 9), 0.040, 0.004, 0.048);
+    for (k = 0; k < 3; k++) at(len * 0.62, 0.030 + k * 0.028, len * 0.385, 0.0035, 0.004);
+    at(len * 0.62, -0.018, len * 0.38, 0.009, 0.003);
+    var c0 = B.rib.length;
+    at(len * 0.80, 0.044, len * 0.195, 0.042, -0.006);
+    cloth.push(c0, B.rib.length);
   }
-  pushBox(B, 0, 0, 0, 0.045, 0.045, 0.045, 0);              /* the hub itself */
+  pushBox(B, 0, 0, 0, 0.032, 0.032, 0.045, 0);              /* the hub itself */
+  for (i = 0; i < B.rib.length; i++) B.rib[i] = 0;
+  for (i = 0; i < cloth.length; i += 2) for (k = cloth[i]; k < cloth[i + 1]; k++) B.rib[k] = 1;      /* (the pale body colour) */
   return finishGeo(B);
 }
 
@@ -160,17 +166,31 @@ function landmarkGeo(kind, R) {
   var mark = function (fn) { var a0 = B.rib.length; fn(); trims.push(a0, B.rib.length); };
   var smokeAt = null;            /* where a chimney top actually is, if the shape knows */
   if (kind === 'lighthouse') {
-    pushCyl(B, 0, 0, 0, 0.22, 0.13, 1.0, 16);
-    pushCyl(B, 0, 1.0, 0, 0.17, 0.17, 0.10, 16);          /* gallery */
-    pushCyl(B, 0, 1.10, 0, 0.11, 0.11, 0.16, 12);          /* lantern */
-    pushCone(B, 0, 1.26, 0, 0.13, 0.14, 12);
+    /* the tower's sides sweep in a curve, then a moulding, the gallery and
+       its railing, the glazed lantern under a domed roof */
+    var ls = 32, lr = function (t) { return 0.13 + 0.09 * (1 - t) * (1 - t); };
+    pushCyl(B, 0, 0, 0, 0.25, 0.245, 0.05, ls);
+    for (i = 0; i < 6; i++) pushCyl(B, 0, i / 6, 0, lr(i / 6), lr((i + 1) / 6), 1 / 6, ls);
+    pushCyl(B, 0, 0.965, 0, 0.13, 0.175, 0.045, ls);
+    mark(function () {
+      pushCyl(B, 0, 1.01, 0, 0.18, 0.18, 0.018, ls); pushCyl(B, 0, 1.028, 0, 0.18, 0.0, 0.0005, ls);
+      for (i = 0; i < 16; i++) { var ga = i / 16 * 6.2832; pushBox(B, Math.cos(ga) * 0.174, 1.065, Math.sin(ga) * 0.174, 0.003, 0.037, 0.003, 0); }
+      for (i = 0; i < 24; i++) { var gb = (i + 0.5) / 24 * 6.2832; for (var gr = 0; gr < 2; gr++) pushBox(B, Math.cos(gb) * 0.1735, 1.066 + gr * 0.034, Math.sin(gb) * 0.1735, 0.0028, 0.0028, 0.0232, gb); }
+      for (i = 0; i < 10; i++) { var gc = i / 10 * 6.2832; pushBox(B, Math.cos(gc) * 0.098, 1.15, Math.sin(gc) * 0.098, 0.004, 0.09, 0.004, gc); }
+      pushCyl(B, 0, 1.235, 0, 0.118, 0.112, 0.016, ls); pushCyl(B, 0, 1.25, 0, 0.112, 0.075, 0.05, ls); pushCyl(B, 0, 1.30, 0, 0.075, 0.02, 0.03, ls);
+      pushCyl(B, 0, 1.33, 0, 0.018, 0.018, 0.03, 8); pushCyl(B, 0, 1.36, 0, 0.004, 0.002, 0.07, 6);
+    });
+    pushCyl(B, 0, 1.02, 0, 0.10, 0.10, 0.05, ls); pushCyl(B, 0, 1.07, 0, 0.03, 0.03, 0.15, 10);      /* the lamp in its glass */
     pushBox(B, 0.26, 0.06, 0.10, 0.16, 0.12, 0.13, R.range(0, 1));
   } else if (kind === 'windmill') {
-    pushCyl(B, 0, 0, 0, 0.26, 0.15, 0.86, 12);
-    pushCone(B, 0, 0.86, 0, 0.19, 0.20, 12);
+    pushCyl(B, 0, 0, 0, 0.26, 0.15, 0.86, 28);
+    mark(function () { pushCyl(B, 0, 0.845, 0, 0.165, 0.17, 0.03, 28); pushCyl(B, 0, 0.875, 0, 0.17, 0.12, 0.09, 28); pushCyl(B, 0, 0.965, 0, 0.12, 0.012, 0.055, 28); });
     /* the windshaft the sails turn on, and a gallery round the tower */
     pushBox(B, 0, WINDMILL_HUB[1], -0.13, 0.035, 0.035, 0.10, 0);
-    pushBox(B, 0, 0.30, 0, 0.30, 0.020, 0.30, 0);
+    mark(function () {
+      pushCyl(B, 0, 0.292, 0, 0.315, 0.315, 0.012, 24); pushCyl(B, 0, 0.304, 0, 0.315, 0.0, 0.0005, 24);
+      for (i = 0; i < 24; i++) { var wa = i / 24 * 6.2832; pushBox(B, Math.cos(wa) * 0.306, 0.335, Math.sin(wa) * 0.306, 0.0035, 0.035, 0.0035, 0); pushBox(B, Math.cos(wa) * 0.306, 0.368, Math.sin(wa) * 0.306, 0.004, 0.004, 0.041, wa); }
+    });
   } else if (kind === 'tower') {
     /* A ruin, and no two ruins stand alike: round or square, upright or
        tapered, its crown whole or fallen away down one side. It used to be
@@ -212,38 +232,47 @@ function landmarkGeo(kind, R) {
     smokeAt = [-nw * 0.62, chTop + 0.02];
     if (R.f() < 0.7) pushBox(B, nw + 0.20, nh * 0.58, 0.10, 0.18, nh * 0.58, nd * 0.6, 0);
   } else if (kind === 'house') {
-    /* A house left to itself. The roof is two slopes over a stepped gable, so
-       there is no hole under the eaves, and one slope has often gone. */
+    /* A stone cottage left to itself: one slope of its roof has often gone. */
     var hw = R.range(0.30, 0.42), hd = R.range(0.22, 0.30), hh = R.range(0.30, 0.46);
     var rise = R.range(0.20, 0.32), lost = R.f() < 0.45;
     pushBox(B, 0, hh * 0.5, 0, hw, hh * 0.5, hd, 0);
-    for (i = 0; i < 4; i++) {                               /* the gable, stepped */
-      var gt = i / 4;
-      pushBox(B, 0, hh + rise * (gt + 0.125), 0, hw * (1 - gt), rise * 0.125, hd, 0);
-    }
-    var sl = Math.atan2(rise, hw), rl = Math.sqrt(hw * hw + rise * rise) * 0.5;
+    for (i = -1; i <= 1; i += 2) pushFace(B, [[-hw, hh, i * hd], [hw, hh, i * hd], [0, hh + rise, i * hd]], [0, hh + rise * 0.3, 0]);
+    var sl = Math.atan2(rise, hw), rl = Math.sqrt(hw * hw + rise * rise) * 0.5 + 0.022;
+    /* a slate roof, or one slope of it half gone and its rafters showing */
     mark(function () {
-      pushBox(B, hw * 0.5, hh + rise * 0.5, 0, rl, 0.022, hd * 1.12, 0, -sl);
-      if (lost) pushBox(B, -hw * 0.76, hh + rise * 0.24, 0, rl * 0.42, 0.022, hd * 1.12, 0, sl);
-      else pushBox(B, -hw * 0.5, hh + rise * 0.5, 0, rl, 0.022, hd * 1.12, 0, sl);
+      pushBox(B, hw * 0.5 + 0.016, hh + rise * 0.5, 0, rl, 0.014, hd * 1.10, 0, -sl);
+      if (lost) {
+        pushBox(B, -hw * 0.72, hh + rise * 0.28, 0, rl * 0.52, 0.014, hd * 1.10, 0, sl);
+        for (i = 0; i < 7; i++) pushBox(B, -hw * 0.5, hh + rise * 0.5 - 0.004, (i / 3 - 1) * hd * 0.94, rl * 0.98, 0.008, 0.008, 0, sl);
+      } else pushBox(B, -hw * 0.5 - 0.016, hh + rise * 0.5, 0, rl, 0.014, hd * 1.10, 0, sl);
     });
     pushBox(B, hw * 0.66, hh + rise + 0.09, 0, 0.045, 0.14, 0.045, R.range(0, 0.5));   /* chimney */
     if (R.f() < 0.55) pushBox(B, -hw - 0.13, hh * 0.34, 0, 0.14, hh * 0.34, hd * 0.66, 0);
   } else if (kind === 'smokestack') {
     /* a works chimney on the shell of its engine house */
     var sr = R.range(0.055, 0.085), sh = R.range(0.88, 1.0), bw = sr * R.range(3.0, 4.4);
-    pushBox(B, 0, 0.10, 0, bw, 0.10, bw * 0.7, R.range(0, 0.7));
-    pushCyl(B, 0, 0.16, 0, sr * 1.7, sr, sh - 0.16, 14);
-    mark(function () { pushCyl(B, 0, sh - 0.03, 0, sr * 1.22, sr * 1.16, sr * 0.6, 14); });
-    if (R.f() < 0.7) pushBox(B, bw * 1.6, 0.07, 0, bw * 0.6, 0.07, bw * 0.5, 0);
+    pushBox(B, 0, 0.10, 0, bw, 0.10, bw * 0.7, 0); R.range(0, 0.7);
+    pushGableEnds(B, 0, 0.20, 0, bw, bw * 0.7 + 0.012, bw * 0.42);
+    mark(function () { pushGableRoof(B, 0, 0.20, 0, bw, bw * 0.7, bw * 0.42, 0.012); });
+    pushCyl(B, 0, 0.16, 0, sr * 1.7, sr, sh - 0.16, 24);
+    /* corbelled out at the head, and iron bands round it */
+    pushCyl(B, 0, sh - sr * 1.1, 0, sr * 1.02, sr * 1.22, sr * 0.5, 24); pushCyl(B, 0, sh - sr * 0.6, 0, sr * 1.22, sr * 1.22, sr * 0.3, 24);
+    mark(function () {
+      pushCyl(B, 0, sh - sr * 0.3, 0, sr * 1.30, sr * 1.26, sr * 0.45, 24);
+      for (i = 1; i < 5; i++) { var bt2 = 0.25 + i * 0.15, br2 = sr * (1.7 - 0.7 * bt2) * 1.012; pushCyl(B, 0, 0.16 + (sh - 0.16) * bt2, 0, br2, br2 * 0.997, 0.005, 24); }
+    });
+    if (R.f() < 0.7) {
+      pushBox(B, bw * 1.6, 0.07, 0, bw * 0.6, 0.07, bw * 0.5, 0);
+      mark(function () { pushHipRoof(B, bw * 1.6, 0.14, 0, bw * 0.6, bw * 0.5, bw * 0.25, 0.008); });
+    }
   } else if (kind === 'silo') {
-    pushCyl(B, 0, 0, 0, 0.20, 0.20, 0.84, 14);
-    pushCone(B, 0, 0.84, 0, 0.22, 0.18, 14);
+    pushCyl(B, 0, 0, 0, 0.20, 0.20, 0.84, 28);
+    mark(function () { pushCyl(B, 0, 0.84, 0, 0.21, 0.13, 0.08, 28); pushCyl(B, 0, 0.92, 0, 0.13, 0.02, 0.045, 28); pushBox(B, 0.205, 0.42, 0, 0.012, 0.42, 0.03, 0); });
     pushBox(B, 0.42, 0.20, 0, 0.22, 0.20, 0.26, 0);
   } else if (kind === 'cabin') {
     pushBox(B, 0, 0.26, 0, 0.42, 0.26, 0.32, 0);
     pushGableEnds(B, 0, 0.52, 0, 0.42, 0.32 + 0.08, 0.26);
-    pushGableRoof(B, 0, 0.52, 0, 0.42, 0.32, 0.26, 0.08);
+    mark(function () { pushGableRoof(B, 0, 0.52, 0, 0.42, 0.32, 0.26, 0.08); });
     pushBox(B, -0.24, 0.66, 0.10, 0.05, 0.16, 0.05, 0);
   } else if (kind === 'pagoda') {
     var tiers = 3 + R.int(0, 2);
@@ -251,22 +280,46 @@ function landmarkGeo(kind, R) {
       var t = i / tiers, y = t * 0.86, w = 0.34 * (1 - t * 0.45);
       pushBox(B, 0, y + 0.09, 0, w * 0.72, 0.09, w * 0.72, 0);
       /* square to the tier below, eaves well out past its walls */
-      pushCone(B, 0, y + 0.18, 0, w * 0.72 * 1.40 * Math.SQRT2, 0.12, 4, false, Math.PI / 4);
+      /* swept up at the eaves: a shallow skirt under the steeper roof */
+      var pw = w * 0.72;
+      mark(function () { pushRoofBand(B, y + 0.175, pw * 1.42, y + 0.215, pw * 1.02); pushRoofBand(B, y + 0.215, pw * 1.02, y + 0.30, pw * 0.60); pushRoofBand(B, y + 0.175, pw * 1.42, y + 0.1749, 0.01, true); });
     }
     pushCyl(B, 0, 0.86, 0, 0.03, 0.01, 0.16, 6);
   } else if (kind === 'watertank') {
     for (i = 0; i < 4; i++) {                                /* legs */
       var lx = (i % 2 ? 1 : -1) * 0.17, lz = (i < 2 ? 1 : -1) * 0.17;
-      pushBox(B, lx, 0.33, lz, 0.022, 0.33, 0.022, 0);
+      pushBox(B, lx, 0.32, lz, 0.013, 0.32, 0.013, 0);
+      /* struts between them at two heights, and the ties crossed in each bay */
+      var sx1 = i < 2, s1 = i % 2 ? 1 : -1;
+      for (var bh = 0; bh < 2; bh++) {
+        pushBox(B, sx1 ? 0 : s1 * 0.17, 0.24 + bh * 0.24, sx1 ? s1 * 0.17 : 0, sx1 ? 0.17 : 0.007, 0.007, sx1 ? 0.007 : 0.17, 0);
+        for (var cr = -1; cr <= 1; cr += 2) {
+          var tl = Math.sqrt(0.34 * 0.34 + 0.24 * 0.24) * 0.5, ta = cr * Math.atan2(0.24, 0.34);
+          if (sx1) pushBox(B, 0, 0.12 + bh * 0.24, s1 * 0.17, tl, 0.004, 0.004, 0, ta);
+          else pushBox(B, s1 * 0.17, 0.12 + bh * 0.24, 0, tl, 0.004, 0.004, 1.5708, ta);
+        }
+      }
     }
-    pushCyl(B, 0, 0.66, 0, 0.26, 0.26, 0.30, 14);
-    pushCone(B, 0, 0.96, 0, 0.28, 0.14, 14);
+    /* a deck of beams, the tank hooped, a riser down the middle, a ladder */
+    mark(function () {
+      pushBox(B, 0, 0.645, 0.09, 0.27, 0.014, 0.014, 0); pushBox(B, 0, 0.645, -0.09, 0.27, 0.014, 0.014, 0);
+      pushBox(B, 0.17, 0.645, 0, 0.014, 0.0135, 0.25, 0); pushBox(B, -0.17, 0.645, 0, 0.014, 0.0135, 0.25, 0);
+      for (i = 0; i < 4; i++) pushCyl(B, 0, 0.69 + i * 0.075, 0, 0.2635, 0.2635, 0.006, 28);
+      pushCyl(B, 0, 0.96, 0, 0.275, 0.15, 0.075, 28); pushCyl(B, 0, 1.035, 0, 0.15, 0.012, 0.045, 28);
+      pushCyl(B, 0, -0.1, 0, 0.018, 0.018, 0.76, 10);
+      pushBox(B, 0.03, 0.5, 0.272, 0.003, 0.46, 0.003, 0); pushBox(B, -0.03, 0.5, 0.272, 0.003, 0.46, 0.003, 0);
+      for (i = 0; i < 24; i++) pushBox(B, 0, 0.06 + i * 0.038, 0.272, 0.03, 0.002, 0.002, 0);
+    });
+    pushCyl(B, 0, 0.66, 0, 0.26, 0.26, 0.30, 28);
   } else { /* jetty: planks on posts, walking out into the water */
     for (i = 0; i < 7; i++) {
-      pushBox(B, 0, 0.10, -i * 0.30, 0.22, 0.03, 0.15, 0);
-      pushBox(B, -0.18, 0.05, -i * 0.30, 0.02, 0.09, 0.02, 0);
-      pushBox(B, 0.18, 0.05, -i * 0.30, 0.02, 0.09, 0.02, 0);
+      for (var pk = 0; pk < 5; pk++) pushBox(B, 0, 0.118, -i * 0.30 + (pk - 2) * 0.06, 0.22, 0.008, 0.027, 0);      /* the deck, board by board */
+      /* round piles standing up through the edge, a cross-beam between each pair */
+      pushCyl(B, -0.205, -0.25, -i * 0.30, 0.019, 0.017, 0.52, 10); pushCyl(B, 0.205, -0.25, -i * 0.30, 0.019, 0.017, 0.52, 10);
+      pushCyl(B, -0.205, 0.27, -i * 0.30, 0.017, 0.002, 0.004, 10); pushCyl(B, 0.205, 0.27, -i * 0.30, 0.017, 0.002, 0.004, 10);
+      pushBox(B, 0, 0.082, -i * 0.30 + 0.03, 0.215, 0.012, 0.012, 0);
     }
+    pushBox(B, -0.15, 0.101, -0.9, 0.012, 0.010, 1.05, 0); pushBox(B, 0.15, 0.101, -0.9, 0.012, 0.010, 1.05, 0);
   }
   /* pushCyl writes a stripe coordinate the landmarks do not use, so start
      from body everywhere and paint the marked ranges as trim */
@@ -308,10 +361,31 @@ function featureHalfAngle(P, aspect) {
   return Math.atan(O.glassW * 0.5 / O.d);
 }
 
+function landmarksIn(P) {
+  var opts = [];
+  if (/penthouse|bridge|cascade|canyon/.test(P.biomeKey)) return opts;
+  for (var k in LANDMARKS) if (LANDMARKS[k].biomes.indexOf(P.biomeKey) >= 0) opts.push(k);
+  return opts;
+}
+/* the scans the built things of a place are laid with, to be fetched for it
+   (the same first draws as buildLandmark's) */
+function builtScans(P) {
+  var want = [], IR = RNG(P.base + '/landmark'), opts = landmarksIn(P), add = function (o) { builtOf(o).forEach(function (n) { if (n && want.indexOf(n) < 0) want.push(n); }); };
+  if (IR.f() <= 0.72 && opts.length) add({ facade: LANDMARK_FACADE[IR.pick(opts)] });
+  if (P.biomeKey === 'bridge') add({ wall: BRIDGE_WALL[P.bridgeKind] });
+  if (P.cityFront === 'houses') HOUSE_FACADES.forEach(function (f) { add({ facade: f }); });
+  return want;
+}
+/* one storey of a square roof: four slopes from half-width w0 at y0 to w1 at y1 */
+function pushRoofBand(B, y0, w0, y1, w1, under) {
+  for (var q = 0; q < 4; q++) {
+    var c = [1, 0, -1, 0][q], s = [0, 1, 0, -1][q], at = function (u, y, w) { return [c * w - s * u * w, y, s * w + c * u * w]; };
+    pushFace(B, [at(-1, y0, w0), at(1, y0, w0), at(1, y1, w1), at(-1, y1, w1)], [0, under ? y0 + 1 : (y0 + y1) * 0.5 - w0, 0]);
+  }
+}
 function buildLandmark(scene, P, R, U, H) {
   if (/penthouse|bridge|cascade|canyon/.test(P.biomeKey)) { App.landmark = null; return; }
-  var opts = [];
-  for (var k in LANDMARKS) if (LANDMARKS[k].biomes.indexOf(P.biomeKey) >= 0) opts.push(k);
+  var opts = landmarksIn(P);
   /* Whether there is one, what it is and how big are part of what this place
    is, so they come from an identity stream: drawn from R, which carries the
    layout nonce, a reshuffle turned a barn into a tower. Where it stands is
@@ -407,7 +481,7 @@ function buildLandmark(scene, P, R, U, H) {
     var hub = [x + WINDMILL_HUB[0] * sz, y + WINDMILL_HUB[1] * sz, z + WINDMILL_HUB[2] * sz];
     var rate = -(0.30 + P.windBase * 0.55);
     instanceSolid(scene, windmillSailGeo(), [[hub[0], hub[1], hub[2], sz, 0, 1, 1]],
-      solidMat(U, L.trim, { rib: 0, grain: 0, spines: 0, body2: L.body, spin: rate }));
+      solidMat(U, L.trim, { rib: 0, grain: 0, spines: 0, body2: L.body, twoTone: 1, spin: rate }));
   }
   App.landmark = { kind: kind, x: x, y: y, z: z, size: sz, lit: !!L.lit, smoke: !!L.smoke };
   App._features.push(['landmark ' + kind, x, z]);

@@ -103,7 +103,7 @@ void main(){
   /// no two panes hang quite true, and each is a little bowed: what they mirror
   /// breaks from one to the next
   vec2 pane = vec2(ci + side * 517.0, fl) + floor(seed * 911.0);
-  vec2 tilt = (vec2(h21(pane), h21(pane + 7.7)) - 0.5) * 0.030 + (vec2(fx, fy) - 0.5) * 0.022;
+  vec2 tilt = (vec2(h21(pane), h21(pane + 7.7)) - 0.5) * vec2(0.022, 0.012) + (vec2(fx, fy) - 0.5) * vec2(0.022, 0.012);
   /// the way u runs along this wall, which is the same on opposite walls
   vec3 tU = mix(vec3(N.z, 0.0, -N.x) * mix(sign(N.z), -sign(N.x), side), vec3(0.0), isTop);
   vec3 Np = normalize(N + (tU * tilt.x + vec3(0.0, tilt.y, 0.0)) * kW * wallK);
@@ -112,12 +112,13 @@ void main(){
   float F0 = mix(0.05, 0.34, refl), Fk = F0 + (1.0 - F0) * F * mix(0.6, 1.0, refl);
   vec3 sky = skyRefl(Rf, sd);
   float az = atan(Rf.z, Rf.x) * 22.0 + seed * 40.0;
-  float kA = 1.0 - smoothstep(0.3, 0.9, fwidth(az));
-  float bh = mix(0.12, 0.03 + 0.20 * h21(vec2(floor(az), 7.0)), kA);
+  /// (their edges soft: a hard one tore into streaks from pane to pane)
+  float kA = 1.0 - smoothstep(0.15, 0.6, fwidth(az)), azi = floor(az), azf = smoothstep(0.72, 1.0, fract(az));
+  float bh = mix(0.12, 0.03 + 0.20 * mix(h21(vec2(azi, 7.0)), h21(vec2(azi + 1.0, 7.0)), azf), kA);
   /// the towers across the way: lit faces and shaded ones, hazed
-  float shade = mix(0.75, 0.45 + 0.8 * h21(vec2(floor(az), 3.0)), kA);
+  float shade = mix(0.75, 0.55 + 0.45 * mix(h21(vec2(azi, 3.0)), h21(vec2(azi + 1.0, 3.0)), azf), kA);
   vec3 across = mix(hemi(vec3(0.0, 0.3, 0.0), uAmbCol) * 0.55 + uSunCol * 0.10, uFogCol * 0.8, 0.40) * shade;
-  vec3 rfl = mix(sky, across, (1.0 - smoothstep(bh - 0.02, bh + 0.02, Rf.y)) * 0.85);
+  vec3 rfl = mix(sky, across, (1.0 - smoothstep(bh - 0.045, bh + 0.045, Rf.y)) * 0.85);
   rfl = mix(rfl, uGroundCol * 0.6 + uFogCol * 0.12, smoothstep(-0.25, -0.55, Rf.y));
   rfl += uSunCol * pow(max(dot(Rf, sd), 0.0), 240.0) * 6.0 * sh;
   /// behind the glass: a dark room, blinds drawn part way on some panes,

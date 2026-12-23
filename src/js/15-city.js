@@ -32,7 +32,7 @@ var CITY_LOBBY = 5.2, CITY_PARAPET = 1.2;
 var CITY_LAMP = 26, CITY_LAMP_IN = 0.7;
 var CITY_WALLS = [
   ['#4f6470', '#3d4a52', '#5e6262', '#465a66', '#5a5448'],
-  ['#8a4e3a', '#9a5c44', '#b8a07f', '#7c6c5e', '#6e3f33', '#a46a4c'],
+  ['#7f5a4c', '#8d6553', '#b3a084', '#7c6c5e', '#654a40', '#98755f'],
   ['#a9a59c', '#918e88', '#b7b0a3', '#9d968a'],
   ['#bcb19a', '#a99f8b', '#c6bda9', '#8f897d'],
   ['#7d7f80', '#6c6e70', '#8a8984']
@@ -188,16 +188,20 @@ function houseTemplates() {
 /* The neighbourhood in front of the city: houses on the blocks short of it,
    set back five to eight metres from the pavement and facing the street,
    with gardens behind. */
+/* three finishes: render, brick, painted boards */
+var HOUSE_FACADES = [
+  { kind: 2, win: 0.85, bay: 2.6, roof: 0, tiles: 'tiles', doorW: 1.0, doorH: 2.1, lit: 1 },
+  { kind: 4, win: 0.85, bay: 2.6, roof: 0, tiles: 'tiles', doorW: 1.0, doorH: 2.1, lit: 1 },
+  { kind: 0, win: 0.8, bay: 2.4, roof: 0, tiles: 'tiles', doorW: 1.0, doorH: 2.1, lit: 1, lap: 1 }
+];
 function buildCityHouses(scene, P, U, H, C) {
   var HR = RNG(P.base + '/build/houses' + (P.nonce ? '/' + P.nonce : ''));
   var T = houseTemplates();
   var roofCol = HR.pick(['#3d3d42', '#55392e', '#4a4643', '#5b4033']);
-  /* three finishes: render, brick, painted boards */
-  var mats = [
-    solidMat(U, HR.pick(['#d6cbb8', '#cbbfa8', '#e0d8c8', '#c9c2b4']), { rib: 0, grain: 0, spines: 0, twoTone: 1, body2: roofCol, aoH: 0.4, facade: { kind: 2, win: 0.85, bay: 2.6, roof: 0, doorW: 1.0, doorH: 2.1 } }),
-    solidMat(U, HR.pick(['#8f5a44', '#7d4c3a', '#9a6a52']), { rib: 0, grain: 0, spines: 0, twoTone: 1, body2: roofCol, aoH: 0.4, facade: { kind: 4, win: 0.85, bay: 2.6, roof: 0, doorW: 1.0, doorH: 2.1 } }),
-    solidMat(U, HR.pick(['#b7c0bf', '#c9c3b2', '#a9b4ae']), { rib: 0, grain: 0, spines: 0, twoTone: 1, body2: roofCol, aoH: 0.4, facade: { kind: 0, win: 0.8, bay: 2.4, roof: 0, doorW: 1.0, doorH: 2.1 } })
-  ];
+  var bodies = [HR.pick(['#d6cbb8', '#cbbfa8', '#e0d8c8', '#c9c2b4']), HR.pick(['#86665a', '#775a4f', '#8f7263']), HR.pick(['#b7c0bf', '#c9c3b2', '#a9b4ae'])];
+  var mats = HOUSE_FACADES.map(function (f, i) {
+    return solidMat(U, bodies[i], { rib: 0, grain: 0, spines: 0, twoTone: 1, body2: roofCol, aoH: 0.4, facade: f });
+  });
   var groups = {};
   /* a front hedge to most gardens, along the lot line at the pavement, cut
      for the gate in front of the door: their own stream */

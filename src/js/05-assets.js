@@ -134,6 +134,7 @@ function assetsFor(P) {
   if (sky) want.push(skyKey(sky));
   var G = groundScans(P);
   want = want.concat(scanKeys(G.ground), scanKeys(G.rock), plantsFor(P), fxKey('puffs'));
+  builtScans(P).forEach(function (n) { want = want.concat(scanKeys(n)); });
   if (P.waterY != null) want.push(fxKey('waves'));
   if (P.falls || (P.terrainKind || P.biome.terrain) === 'cascade') want.push(fxKey('falls'));
   /* the animals: herds where the ground suits them, ducks and herons on still water */

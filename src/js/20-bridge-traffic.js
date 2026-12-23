@@ -3,6 +3,36 @@
 /* A bridge across the gorge, in one of four styles, with cars crossing it.
    The deck is instanced once; the traffic is a stream of small boxes whose
    position along the deck is a function of time, so it costs nothing. */
+/* A member of one square section carried along a line of points [x, y] at z,
+   mitred at every bend so it is one piece from end to end. */
+function pushSweep(B, pts, z, hy, hz) {
+  var n = pts.length, i, k, ring = [], side = [];
+  for (i = 0; i < n; i++) {
+    var a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, n - 1)], c = pts[i];
+    var d0x = c[0] - a[0], d0y = c[1] - a[1], d1x = b[0] - c[0], d1y = b[1] - c[1];
+    var l0 = Math.sqrt(d0x * d0x + d0y * d0y) || 1, l1 = Math.sqrt(d1x * d1x + d1y * d1y) || 1;
+    var tx = (i ? d0x / l0 : 0) + (i < n - 1 ? d1x / l1 : 0), ty = (i ? d0y / l0 : 0) + (i < n - 1 ? d1y / l1 : 0), l = Math.sqrt(tx * tx + ty * ty) || 1;
+    tx /= l; ty /= l;
+    var m = hy / Math.max(i ? (tx * d0x + ty * d0y) / l0 : 1, 0.5);
+    ring.push([[c[0] - ty * m, c[1] + tx * m], [c[0] + ty * m, c[1] - tx * m]]); side.push([c[0], c[1], z]);
+  }
+  for (i = 0; i < n - 1; i++) {
+    var p = ring[i], q = ring[i + 1], ref = [(side[i][0] + side[i + 1][0]) * 0.5, (side[i][1] + side[i + 1][1]) * 0.5, z];
+    for (k = 0; k < 2; k++) {
+      pushFace(B, [[p[k][0], p[k][1], z - hz], [q[k][0], q[k][1], z - hz], [q[k][0], q[k][1], z + hz], [p[k][0], p[k][1], z + hz]], ref);
+      var zf = z + (k ? hz : -hz);
+      pushFace(B, [[p[0][0], p[0][1], zf], [q[0][0], q[0][1], zf], [q[1][0], q[1][1], zf], [p[1][0], p[1][1], zf]], ref);
+    }
+  }
+}
+/* a leg or a pier: a box from y0 to y1 whose half-sizes go from (x0, z0) to (x1, z1) */
+function pushTaper(B, cx, cz, y0, x0, z0, y1, x1, z1) {
+  var at = function (sx, sz, top) { return [cx + sx * (top ? x1 : x0), top ? y1 : y0, cz + sz * (top ? z1 : z0)]; }, ref = [cx, (y0 + y1) * 0.5, cz];
+  [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]].forEach(function (e) { pushFace(B, [at(e[0], e[1], 0), at(e[2], e[3], 0), at(e[2], e[3], 1), at(e[0], e[1], 1)], ref); });
+  pushFace(B, [at(-1, -1, 1), at(1, -1, 1), at(1, 1, 1), at(-1, 1, 1)], ref);
+}
+/* what the masonry and concrete ones are built of (WALL_SCANS); an arch or a girder is bare steel */
+var BRIDGE_WALL = { stone: 'ashlar', suspension: 'concrete' };
 function bridgeGeo(P, R, H) {
   var B = { pos: [], nor: [], idx: [], rib: [] };
   var span = P.gorgeW * 2.6 + 40, deckW = R.range(9, 15), th = R.range(0.8, 1.6);
@@ -23,7 +53,7 @@ function bridgeGeo(P, R, H) {
      tarmac grey; the lines on it are their own white mesh; the approaches
      stand on earth banks, also their own mesh. */
   var BR = RNG(P.base + '/build/bridge' + (P.nonce ? '/' + P.nonce : ''));
-  var trims = [], mark = function (fn) { var a0 = B.rib.length; fn(); trims.push(a0, B.rib.length); };
+  var trims = [], stones = [], mark = function (fn) { var a0 = B.rib.length; fn(); trims.push(a0, B.rib.length); };
   var Mk = { pos: [], nor: [], idx: [], rib: [] }, Ek = { pos: [], nor: [], idx: [], rib: [] };
   /* the roadway, and its tarmac the whole length of the road */
   pushBox(B, 0, 0, 0, span * 0.5, th * 0.5, deckW * 0.5, 0);
@@ -55,7 +85,11 @@ function bridgeGeo(P, R, H) {
      rails, which reads as railing rather than a wall the length of the road. */
   for (var ps = -1; ps <= 1; ps += 2) {
     var pz = ps * (deckW * 0.5 - 0.3);
-    if (P.bridgeKind === 'stone') { pushBox(B, 0, th * 0.5 + 0.5, pz, roadHalf, 0.5, 0.22, 0); continue; }
+    if (P.bridgeKind === 'stone') {
+      pushBox(B, 0, th * 0.5 + 0.45, pz, roadHalf, 0.45, 0.22, 0); pushBox(B, 0, th * 0.5 + 0.96, pz, roadHalf, 0.07, 0.30, 0);
+      pushBox(B, 0, -th * 0.5 + 0.1, ps * (deckW * 0.5 + 0.1), roadHalf, 0.16, 0.14, 0);      /* the string course */
+      continue;
+    }
     mark(function () { pushBox(B, 0, th * 0.5 + 0.15, pz, roadHalf, 0.15, 0.25, 0); });
     /* rails and posts a few centimetres thick break up into dots once they
        are under a pixel; the view is fixed, so each length of rail is made
@@ -94,8 +128,14 @@ function bridgeGeo(P, R, H) {
       /* and stand beside the deck, their inner faces behind the kerb: on a
          narrow deck legs set on it stood in the traffic lanes */
       var legBot = Math.max(-drop, gAt(i * tx)) - 1.5, legZ = deckW * 0.5 + 0.6;
-      for (var sgn = -1; sgn <= 1; sgn += 2) pushBox(B, i * tx, (towH + legBot) * 0.5, sgn * legZ, 1.1, (towH - legBot) * 0.5, 1.1, 0);
-      pushBox(B, i * tx, towH - 1.2, 0, 1.4, 0.7, legZ, 0);
+      for (var sgn = -1; sgn <= 1; sgn += 2) {
+        pushTaper(B, i * tx, sgn * legZ, legBot, 1.75, 1.45, towH, 1.05, 0.95);
+        pushTaper(B, i * tx, sgn * legZ, towH, 1.3, 1.2, towH + 0.5, 1.1, 1.0);              /* the saddle housing */
+        pushTaper(B, i * tx, sgn * legZ, legBot, 2.9, 2.6, Math.min(legBot + 4.5, -th - 2), 2.4, 2.1);
+      }
+      /* portals: a deep beam at the top, another half way down to the road */
+      pushTaper(B, i * tx, 0, towH - 3.0, 0.9, legZ, towH - 0.6, 0.9, legZ);
+      if (towH > 14) pushTaper(B, i * tx, 0, towH * 0.52 - 0.8, 0.85, legZ, towH * 0.52 + 0.8, 0.85, legZ);
       pushBox(B, i * tx, -th * 0.5 - 0.9, 0, 1.2, 0.6, legZ, 0);      /* the cross-beam under the deck */
     }
     /* The main cable hangs between the tower tops and dips to just above the
@@ -120,10 +160,10 @@ function bridgeGeo(P, R, H) {
       for (q2 = 0; q2 <= 8; q2++) xs2.push(tx + (anchorX - tx) * q2 / 8);
       for (i = 0; i < xs2.length - 1; i++) {
         var x0 = xs2[i], x1 = xs2[i + 1];
-        strut(x0, cableY(x0), x1, cableY(x1), zc, 0.2, 0.2);
         var hx = (x0 + x1) * 0.5, hy2 = cableY(hx);
         if (i % 2 === 0 && hy2 > th * 0.5 + 0.4) pushBox(B, hx, (hy2 + th * 0.5) * 0.5, zc, 0.08, (hy2 - th * 0.5) * 0.5, 0.08, 0);
       }
+      pushSweep(B, xs2.map(function (x) { return [x, cableY(x)]; }), zc, 0.22, 0.22);
       /* anchor blocks, beside the road on the approach, not on it, reaching
          down into the bank as it slopes away */
       for (i = -1; i <= 1; i += 2) pushBox(B, i * anchorX, -1.05, sgn2 * (deckW * 0.5 + 1.05), 2.0, 2.45, 1.4, 0);
@@ -149,38 +189,62 @@ function bridgeGeo(P, R, H) {
       for (i = 0; i < 30; i++) {
         var a0 = i / 30, a1 = (i + 1) / 30;
         var ax0 = spr[0] + (spr[1] - spr[0]) * a0, ax1 = spr[0] + (spr[1] - spr[0]) * a1;
-        strut(ax0, archY(a0), ax1, archY(a1), za, 0.55, 0.5);
         var amx = (ax0 + ax1) * 0.5, amy = (archY(a0) + archY(a1)) * 0.5;
-        if (i % 3 === 1 && amy < yCrown - 1.0) pushBox(B, amx, (amy - th * 0.5) * 0.5, za, 0.30, (-th * 0.5 - amy) * 0.5, 0.30, 0);
+        if (i % 3 === 1 && amy < yCrown - 1.0) pushBox(B, amx, (amy - th * 0.5) * 0.5, za, 0.34, (-th * 0.5 - amy) * 0.5, 0.30, 0);
       }
+      var rib2 = [];
+      for (i = 0; i <= 36; i++) rib2.push([spr[0] + (spr[1] - spr[0]) * i / 36, archY(i / 36)]);
+      pushSweep(B, rib2, za, 0.62, 0.42);
+      for (i = -1; i <= 1; i += 2) pushSweep(B, rib2.map(function (p) { return [p[0], p[1] + i * 0.62]; }), za, 0.07, 0.62);      /* its flanges */
+      for (i = 0; i < 2; i++) pushTaper(B, spr[i] + (i ? 1.2 : -1.2), za, ySpr - 7, 3.4, 1.9, ySpr + 1.5, 2.4, 1.3);      /* the block it springs from */
       /* bracing between the two ribs at the crown and the quarters */
-      if (sgn3 > 0) for (i = 1; i < 6; i++) { var bt = i / 6; pushBox(B, spr[0] + (spr[1] - spr[0]) * bt, archY(bt), 0, 0.3, 0.3, deckW * 0.5 - 1.0, 0); }
+      if (sgn3 > 0) for (i = 1; i < 12; i++) { var bt = i / 12; pushBox(B, spr[0] + (spr[1] - spr[0]) * bt, archY(bt), 0, 0.3, 0.3, deckW * 0.5 - 1.0, 0); }
     }
   } else if (kind === 'stone') {
-    /* Round arches carried on piers. The voussoirs were axis-aligned boxes set
-       around a curve that bent downward, so the ring read as a row of flat
-       plates hanging in the air under the deck. Put the curve the right way up
-       and lay each stone along its own radius. */
-    var arches = R.int(3, 6), aw = span / arches;
-    var rr = Math.min(aw * 0.40, drop * 0.42), ringT = Math.max(0.5, aw * 0.05);
-    var spring = -1.0 - rr, VN = 15, k, q;
+    /* Arches on piers, all of one piece: the wall over each arch cut to its
+       curve, the vault under it, a ring of stones standing a little proud,
+       and piers with pointed cutwaters. An arch as tall as it is half wide
+       where the gorge is deep enough, flatter where it is not. */
+    var arches = R.int(3, 6), aw = span / arches, ra = aw * 0.40, rb = Math.min(ra, (drop - 1) * 0.5);
+    var ringT = clamp(aw * 0.05, 0.6, 1.3), top0 = -th * 0.5 + 0.02, spring = top0 - 0.6 - ringT - rb, VN = 24, NV = 21, k, q, zw = deckW * 0.5;
+    var pierW = aw * 0.5 - ra;
     for (i = 0; i < arches; i++) {
-      var px = -span * 0.5 + aw * (i + 0.5);
-      for (k = 0; k <= VN; k++) {
-        var ang = Math.PI * (k / VN);
-        pushBox(B, px - Math.cos(ang) * rr, spring + Math.sin(ang) * rr, 0,
-                Math.PI * rr / VN * 0.62, ringT * 0.5, deckW * 0.5, 0, Math.PI * 0.5 - ang);
+      var px = -span * 0.5 + aw * (i + 0.5), ap = function (t, g) { var an = Math.PI * t; return [px - Math.cos(an) * (ra + g), spring + Math.sin(an) * (rb + g)]; };
+      for (k = 0; k < VN; k++) {
+        var p0 = ap(k / VN, 0), p1 = ap((k + 1) / VN, 0), mid = [(p0[0] + p1[0]) * 0.5, (p0[1] + top0) * 0.5, 0];
+        for (q = -1; q <= 1; q += 2) pushFace(B, [[p0[0], p0[1], q * zw], [p1[0], p1[1], q * zw], [p1[0], top0, q * zw], [p0[0], top0, q * zw]], mid);
+        var out = ap((k + 0.5) / VN, 2);
+        pushFace(B, [[p0[0], p0[1], -zw], [p1[0], p1[1], -zw], [p1[0], p1[1], zw], [p0[0], p0[1], zw]], [out[0], out[1], 0]);
       }
-      /* the spandrel: wall over the haunch of the arch, up to the roadway */
-      for (q = 0; q < 14; q++) {
-        var sx = (q / 14 - 0.5 + 1 / 28) * aw;
-        var ay = Math.abs(sx) < rr ? spring + Math.sqrt(rr * rr - sx * sx) : spring;
-        if (ay < -0.25) pushBox(B, px + sx, (ay - 0.25) * 0.5, 0, aw / 28 + 0.05, (-0.25 - ay) * 0.5, deckW * 0.5, 0);
+      for (k = 0; k < NV; k++) {
+        /* every other stone a little longer and prouder, the keystone most */
+        var key = k === (NV >> 1), lg = key ? 1.35 : (k % 2 ? 1.0 : 0.86), pr = key ? 0.16 : 0.08, rb0 = B.rib.length;
+        var v0 = ap((k + 0.02) / NV, -0.05), v1 = ap((k + 0.98) / NV, -0.05), v2 = ap((k + 0.98) / NV, ringT * lg), v3 = ap((k + 0.02) / NV, ringT * lg), vc = ap((k + 0.5) / NV, ringT * 0.4);
+        for (q = -1; q <= 1; q += 2) {
+          var zi = q * (zw - 0.05), zo = q * (zw + pr), vr = [vc[0], vc[1], zi], loop = [v0, v1, v2, v3];
+          pushFace(B, loop.map(function (v) { return [v[0], v[1], zo]; }), vr);
+          for (var e = 0; e < 4; e++) { var ea = loop[e], eb = loop[(e + 1) % 4]; pushFace(B, [[ea[0], ea[1], zi], [eb[0], eb[1], zi], [eb[0], eb[1], zo], [ea[0], ea[1], zo]], vr); }
+        }
+        /* dressed stone, each its own shade (solid.frag, MASON) */
+        stones.push(rb0, B.rib.length, 0.10 + 0.32 * Math.abs(Math.sin(k * 12.99 + i * 4.1) * 43.7 % 1));
       }
-      if (i > 0) pushBox(B, px - aw * 0.5, (spring - drop) * 0.5, 0, aw * 0.12, (spring + drop) * 0.5, deckW * 0.48, 0);
     }
-    pushBox(B, -span * 0.5, (spring - drop) * 0.5, 0, aw * 0.16, (spring + drop) * 0.5, deckW * 0.48, 0);
-    pushBox(B, span * 0.5, (spring - drop) * 0.5, 0, aw * 0.16, (spring + drop) * 0.5, deckW * 0.48, 0);
+    for (i = 0; i <= arches; i++) {
+      var cxp = -span * 0.5 + aw * i, foot = Math.max(-drop, gAt(cxp)) - 2.5, end = i === 0 || i === arches;
+      var bx0 = cxp - (i === 0 ? pierW * 0.6 : pierW), bx1 = cxp + (i === arches ? pierW * 0.6 : pierW), xm = (bx0 + bx1) * 0.5, xh = (bx1 - bx0) * 0.5;
+      /* the wall between two arches, and the pier under it */
+      pushBox(B, xm, (top0 + spring) * 0.5, 0, xh, (top0 - spring) * 0.5, zw, 0);
+      if (foot > spring - 0.3) continue;
+      pushTaper(B, xm, 0, foot, xh * 1.12, zw * 1.03, spring, xh, zw);
+      pushBox(B, xm, spring - 0.1, 0, xh + 0.22, 0.22, zw + 0.22, 0);                    /* the impost */
+      if (!end) for (q = -1; q <= 1; q += 2) {
+        var ct = Math.min(spring - 0.6, foot + (spring - foot) * 0.72), nose = q * (zw + xh * 1.25), hz2 = q * (zw - 0.05), cr = [xm, (foot + ct) * 0.5, hz2];
+        for (e = -1; e <= 1; e += 2) {
+          pushFace(B, [[xm + e * xh, foot, hz2], [xm, foot, nose], [xm, ct, nose], [xm + e * xh, ct, hz2]], cr);
+          pushFace(B, [[xm + e * xh, ct, hz2], [xm, ct, nose], [xm, ct + xh * 1.3, hz2]], cr);
+        }
+      }
+    }
   } else { /* girder: a truss each side of the deck, piers to the floor */
     var gTop = -th * 0.5, gBot = -th * 0.5 - BR.range(3, 5), gH = (gTop - gBot) * 0.5, gMid = (gTop + gBot) * 0.5;
     var bay = span * 0.96 / 24;
@@ -203,12 +267,19 @@ function bridgeGeo(P, R, H) {
     var piers = R.int(2, 4);
     for (i = 0; i < piers; i++) {
       var qx = (i / (piers - 1) - 0.5) * span * 0.72;
-      pushBox(B, qx, (gBot - drop) * 0.5, 0, 1.5, (gBot + drop) * 0.5, deckW * 0.34, 0);
+      var qf = Math.max(-drop, gAt(qx)) - 2.0;
+      pushTaper(B, qx, 0, qf, 2.0, deckW * 0.42, gBot - 1.0, 1.25, deckW * 0.36);
+      pushTaper(B, qx, 0, gBot - 1.0, 1.7, deckW * 0.45, gBot - 0.2, 1.7, deckW * 0.45);
     }
   }
-  /* A suspension or arch deck is stiffened by a truss along each edge, three
-     metres deep: a slab a metre thick spanning two hundred read as paper. */
-  if (kind === 'suspension' || kind === 'arch') {
+  /* A suspension deck is stiffened by a truss along each edge, three metres
+     deep: a slab a metre thick spanning two hundred read as paper. An arch's
+     deck, held up every few metres, has a plate girder instead (a truss ran
+     through the crown of the arch). */
+  if (kind === 'arch') for (var pg = -1; pg <= 1; pg += 2) {
+    pushBox(B, 0, -th * 0.5 - 0.45, pg * (deckW * 0.5 - 1.0), span * 0.5, 0.5, 0.12, 0); pushBox(B, 0, -th * 0.5 - 0.95, pg * (deckW * 0.5 - 1.0), span * 0.5, 0.06, 0.34, 0);
+  }
+  if (kind === 'suspension') {
     var tD = BR.range(2.6, 3.4), tTop = -th * 0.5, tBot = tTop - tD, tMid = (tTop + tBot) * 0.5, nb2 = Math.round(span / tD);
     var bay2 = span / nb2;
     for (var ts = -1; ts <= 1; ts += 2) {
@@ -224,13 +295,14 @@ function bridgeGeo(P, R, H) {
   P.bridgeSpan = span; P.bridgeW = deckW; P.bridgeTh = th; P.bridgeRoad = roadHalf * 2;
   for (i = 0; i < B.rib.length; i++) B.rib[i] = 0;
   for (i = 0; i < trims.length; i += 2) for (var t2 = trims[i]; t2 < trims[i + 1]; t2++) B.rib[t2] = 1;
+  for (i = 0; i < stones.length; i += 3) for (t2 = stones[i]; t2 < stones[i + 1]; t2++) B.rib[t2] = stones[i + 2];
   P.bridgeLines = finishGeo(Mk); P.bridgeBank = finishGeo(Ek);
   return finishGeo(B);
 }
 function buildBridge(scene, P, R, U, H) {
-  var col = { suspension: '#9aa2a6', arch: '#8e9498', girder: '#6f5a4a', stone: '#a3968a' }[P.bridgeKind];
+  var col = { suspension: '#9aa2a6', arch: '#8e9498', girder: '#6f5a4a', stone: '#9c8f80' }[P.bridgeKind];
   /* no foot to darken: the bridge's origin is its deck, not the ground */
-  var mat = solidMat(U, col, { rib: 0, grain: 0, spines: 0, body2: '#36373a', twoTone: 1, aoH: 0, lift: 1 });
+  var mat = solidMat(U, col, { rib: 0, grain: 0, spines: 0, body2: '#36373a', twoTone: 1, aoH: 0, lift: 1, wall: BRIDGE_WALL[P.bridgeKind], snow: true });
   var geo = bridgeGeo(P, R, H);
   var at = [[0, P.bridgeDeck, P.bridgeZ, 1, 0, 1, 1]];
   instanceSolid(scene, geo, at, mat);
@@ -242,7 +314,7 @@ function buildBridge(scene, P, R, U, H) {
   instanceSolid(scene, P.bridgeLines, at, lm);
   /* the banks are earth grown over with grass */
   var bank = new THREE.Color(P.grass.base).lerp(new THREE.Color(P.grass.soil), 0.35);
-  instanceSolid(scene, P.bridgeBank, at, solidMat(U, '#' + bank.getHexString(), { rib: 0, grain: 0, spines: 0, aoH: 0 }));
+  instanceSolid(scene, P.bridgeBank, at, solidMat(U, '#' + bank.getHexString(), { rib: 0, grain: 0, spines: 0, aoH: 0, snow: true, scan: groundScans(P).ground, scanK: 0.8 }));
   var glows = [];
   for (var li = 0; li < P.bridgeLamps.length; li++) {
     var lp = P.bridgeLamps[li];
@@ -258,6 +330,99 @@ function buildBridge(scene, P, R, U, H) {
   });
 }
 
+/* The shapes traffic is made of, a car and a lorry in one template (the
+   shader folds away the one that is not wanted), in units of the vehicle's
+   length, height and width: x forward, y up. Bodies are lofted through a few
+   sections, so bonnet, wings and boot run into each other; wheels only where
+   they can be seen. aPart: what it is (0 paint, 1 glasshouse, 2 roof, 3 wheel,
+   4 shadow, 5 chassis, 6 the lorry's box), whose it is (0 car, 1 lorry), and
+   two numbers of its own: on the glasshouse, along and up the pane; on a
+   wheel, its hub; on a car's back end, how far it follows the roof line. */
+function vehicleGeo(wheels) {
+  var key = wheels ? 'w' : 'f', C = vehicleGeo.cache || (vehicleGeo.cache = {});
+  if (C[key]) return C[key];
+  var pos = [], nor = [], part = [], idx = [], L = 4.4, Ht = 1.5, W = 1.85;
+  var begin = 0, dims = [L, Ht, W];
+  var add = function (x, y, z, p, own, a, b) { pos.push(x, y, z); part.push(p, own, a || 0, b || 0); return pos.length / 3 - 1; };
+  /* the normals of what was added since begin, worked out at the vehicle's true proportions */
+  var close = function (i0) {
+    var n = new Float32Array(pos.length), k, q;
+    for (k = i0; k < idx.length; k += 3) {
+      var A = idx[k] * 3, B = idx[k + 1] * 3, D = idx[k + 2] * 3, e = [], f = [];
+      for (q = 0; q < 3; q++) { e.push((pos[B + q] - pos[A + q]) * dims[q]); f.push((pos[D + q] - pos[A + q]) * dims[q]); }
+      var nx = e[1] * f[2] - e[2] * f[1], ny = e[2] * f[0] - e[0] * f[2], nz = e[0] * f[1] - e[1] * f[0];
+      [A, B, D].forEach(function (v) { n[v] += nx; n[v + 1] += ny; n[v + 2] += nz; });
+    }
+    for (k = begin * 3; k < pos.length; k += 3) { var l = Math.sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2]) || 1; nor.push(n[k] / l, n[k + 1] / l, n[k + 2] / l); }
+    begin = pos.length / 3;
+  };
+  var loft = function (rows, p, own, caps, ab) {      /* rows: rings of [x, y, z], all alike, back to front */
+    var i0 = idx.length, m = rows[0].length, b0 = pos.length / 3, i, k;
+    rows.forEach(function (r, ri) { r.forEach(function (v, vi) { var q = ab ? ab(ri, vi) : [v[3], 0]; add(v[0], v[1], v[2], p, own, q[0], q[1]); }); });
+    for (i = 0; i < rows.length - 1; i++) for (k = 0; k < m - 1; k++) { var o = b0 + i * m + k; idx.push(o, o + m, o + 1, o + 1, o + m, o + m + 1); }
+    if (caps) [0, rows.length - 1].forEach(function (ri) {
+      var c0 = pos.length / 3; rows[ri].forEach(function (v) { add(v[0], v[1], v[2], p, own, v[3]); });
+      for (k = 1; k < m - 1; k++) if (ri) idx.push(c0, c0 + k + 1, c0 + k); else idx.push(c0, c0 + k, c0 + k + 1);
+    });
+    close(i0);
+  };
+  var box = function (x0, x1, y0, y1, z0, z1, p, own, slope) {
+    var i0 = idx.length, f = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
+    f.forEach(function (q) {
+      var c0 = pos.length / 3;
+      q.forEach(function (v) { var up = v >> 1 & 1; add(v & 4 ? x1 - (up ? slope || 0 : 0) : x0, up ? y1 : y0, v & 1 ? z1 : z0, p, own); });
+      idx.push(c0, c0 + 1, c0 + 2, c0, c0 + 2, c0 + 3);
+    });
+    close(i0);
+  };
+  /* ---- the car: sections [x, sill, half width, shoulder height, top height, follows the roof line] */
+  var secs = [[-0.5, 0.30, 0.80, 0.52, 0.56, 1], [-0.485, 0.17, 0.92, 0.57, 0.625, 1], [-0.40, 0.13, 0.985, 0.60, 0.65, 0.6], [-0.18, 0.13, 1, 0.61, 0.64, 0], [0.10, 0.13, 1, 0.60, 0.63, 0], [0.27, 0.13, 0.985, 0.565, 0.61, 0], [0.42, 0.14, 0.94, 0.47, 0.545, 0], [0.482, 0.17, 0.84, 0.39, 0.45, 0], [0.5, 0.22, 0.70, 0.33, 0.36, 0]];
+  loft(secs.map(function (q) {
+    var w = q[2] * 0.5, x = q[0], r = q[5];
+    return [[x, q[1], -w * 0.93, r], [x, (q[1] + q[3]) * 0.5, -w, r], [x, q[3], -w * 0.97, r], [x, q[4], -w * 0.80, r], [x, q[4] + 0.012, 0, r], [x, q[4], w * 0.80, r], [x, q[3], w * 0.97, r], [x, (q[1] + q[3]) * 0.5, w, r], [x, q[1], w * 0.93, r]];
+  }), 0, 0, true);
+  /* the glasshouse: four panes leaning in, and the roof */
+  var gb = [[-0.41, -0.44], [0.245, -0.44], [0.245, 0.44], [-0.41, 0.44]], gt = [[-0.27, -0.355], [0.055, -0.355], [0.055, 0.355], [-0.27, 0.355]], q, i0;
+  for (q = 0; q < 4; q++) {
+    var r2 = (q + 1) % 4; i0 = idx.length;
+    var back = function (v) { return v === 0 || v === 3 ? 2 : 0; };      /* the back of it moves with the kind of car (shader) */
+    var c0 = add(gb[q][0], 0.62, gb[q][1], 1, 0, 0 + back(q) * 2, 0); add(gb[r2][0], 0.62, gb[r2][1], 1, 0, 1 + back(r2) * 2, 0); add(gt[r2][0], 0.965, gt[r2][1], 1, 0, 1 + back(r2) * 2, 1); add(gt[q][0], 0.965, gt[q][1], 1, 0, 0 + back(q) * 2, 1);
+    idx.push(c0, c0 + 2, c0 + 1, c0, c0 + 3, c0 + 2); close(i0);
+  }
+  i0 = idx.length;
+  var rf = [[-0.275, 0.962, -0.36, 1], [0.06, 0.962, -0.36, 0], [0.06, 0.962, 0.36, 0], [-0.275, 0.962, 0.36, 1], [-0.24, 0.995, -0.29, 1], [0.02, 0.998, -0.29, 0], [0.02, 0.998, 0.29, 0], [-0.24, 0.995, 0.29, 1]].map(function (v) { return add(v[0], v[1], v[2], 2, 0, v[3]); });
+  [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]].forEach(function (f) { idx.push(rf[f[0]], rf[f[2]], rf[f[1]], rf[f[0]], rf[f[3]], rf[f[2]]); });
+  close(i0);
+  /* ---- the lorry: cab, chassis, box */
+  dims = [9, 3, 2.5];
+  box(0.30, 0.5, 0.17, 0.80, -0.48, 0.48, 0, 1, 0.022);
+  box(0.30, 0.47, 0.80, 0.90, -0.40, 0.40, 0, 1, 0.09);
+  box(-0.49, 0.32, 0.17, 0.27, -0.34, 0.34, 5, 1);
+  box(-0.5, 0.275, 0.285, 1.0, -0.5, 0.5, 6, 1);
+  /* ---- wheels: a tread and its outer face, sunk into the body's sides */
+  if (wheels) [[0, 0.315, 0.215, 0.44], [0, -0.30, 0.215, 0.44], [1, 0.385, 0.165, 0.43], [1, -0.22, 0.165, 0.43], [1, -0.35, 0.165, 0.43]].forEach(function (w) {
+    dims = w[0] ? [9, 3, 2.5] : [4.4, 1.5, 1.85];
+    for (var sd = -1; sd <= 1; sd += 2) {
+      var n = 12, c1 = pos.length / 3, k; i0 = idx.length;
+      for (k = 0; k <= n; k++) {
+        var a = k / n * 6.2832, x = w[1] + Math.cos(a) * w[2] * dims[1] / dims[0], y = w[2] + Math.sin(a) * w[2];
+        add(x, y, sd * (w[3] - 0.10), 3, w[0], 1, 0); add(x, y, sd * (w[3] + 0.065), 3, w[0], 1, 0);
+        if (k) { var o = c1 + k * 2 - 2; if (sd > 0) idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); else idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
+      }
+      close(i0); i0 = idx.length; c1 = add(w[1], w[2], sd * (w[3] + 0.055), 3, w[0], 0, 1);
+      for (k = 0; k <= n; k++) { a = k / n * 6.2832; add(w[1] + Math.cos(a) * w[2] * dims[1] / dims[0], w[2] + Math.sin(a) * w[2], sd * (w[3] + 0.065), 3, w[0], 1, 1); if (k) { if (sd > 0) idx.push(c1, c1 + k, c1 + k + 1); else idx.push(c1, c1 + k + 1, c1 + k); } }
+      close(i0);
+    }
+  });
+  /* ---- the patch of shade under either */
+  for (q = 0; q < 2; q++) {
+    dims = [1, 1, 1]; i0 = idx.length;
+    c0 = add(-0.52, 0.004, -0.56, 4, q); add(0.52, 0.004, -0.56, 4, q); add(0.52, 0.004, 0.56, 4, q); add(-0.52, 0.004, 0.56, 4, q);
+    idx.push(c0, c0 + 2, c0 + 1, c0, c0 + 3, c0 + 2); close(i0);
+  }
+  return C[key] = { idx: new THREE.BufferAttribute(new Uint16Array(idx), 1), pos: new THREE.Float32BufferAttribute(pos, 3), nor: new THREE.Float32BufferAttribute(nor, 3), part: new THREE.Float32BufferAttribute(part, 4), tris: idx.length / 3 };
+}
+
 /* Vehicles along a straight road through o.x, o.z running along o.dir (a
    unit vector in the ground plane), o.len long, one lane at each offset in
    o.lanes across it (a positive offset runs with o.dir, a negative one
@@ -265,9 +430,8 @@ function buildBridge(scene, P, R, U, H) {
    lane never run through each other. o.parked: the kerb lines (signed) that
    parked cars line, o.parkLen of them along the middle of the road, nose to
    tail with gaps, none where o.skip(along, length) says (junctions and their
-   crossings). A car is two boxes, a body and a glazed cabin set in
-   on it; a lorry a cab and a box; and a dark patch under each for the
-   shadow it stands in. */
+   crossings). o.flat: seen from high above, so without their wheels. Every
+   vehicle is one template (vehicleGeo), one draw call to a street. */
 function buildTraffic(scene, P, R, U, o) {
   var lanes = o.lanes.length;
   var perLane = Math.max(3, Math.round(o.spacing ? o.len / o.spacing : o.rate * 7));
@@ -292,23 +456,9 @@ function buildTraffic(scene, P, R, U, o) {
     }
   }
   var N = cars.length;
-  /* the template: three unit boxes, told apart by aPart (0 lower body, 1
-     cabin or cargo box, 2 the shadow), shaped per vehicle in the shader */
-  var tpl = new THREE.BoxGeometry(1, 1, 1);
-  var tp = tpl.attributes.position.array, tn = tpl.attributes.normal.array, ti = tpl.index.array;
-  var pos = [], nor = [], part = [], idx = [];
-  for (var pt = 0; pt < 3; pt++) {
-    var base = pos.length / 3;
-    for (var v = 0; v < tp.length; v++) { pos.push(tp[v]); nor.push(tn[v]); }
-    for (var v2 = 0; v2 < tp.length / 3; v2++) part.push(pt);
-    for (var v3 = 0; v3 < ti.length; v3++) idx.push(ti[v3] + base);
-  }
-  tpl.dispose();
-  var geo = new THREE.InstancedBufferGeometry();
-  geo.setIndex(idx);
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geo.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
+  var tpl = vehicleGeo(!o.flat), geo = new THREE.InstancedBufferGeometry();
+  geo.setIndex(tpl.idx);
+  geo.setAttribute('position', tpl.pos); geo.setAttribute('normal', tpl.nor); geo.setAttribute('aPart', tpl.part);
   var iAttr = new Float32Array(N * 4), iCol = new Float32Array(N * 3), iLane = new Float32Array(N * 4);
   var carCols = ['#c8ccd0', '#2f3438', '#8d2f2a', '#2c4a72', '#c9a23a', '#3e6b46', '#d8d2c4', '#6a6d70', '#1d1f22', '#e8e6e0', '#5b6168'];
   for (var m = 0; m < N; m++) {
@@ -334,7 +484,7 @@ function buildTraffic(scene, P, R, U, o) {
       uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
       uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uCamPos: U.uCamPos,
       uShadow: U.uShadow, uShadowMap: U.uShadowMap, uShadowOrigin: U.uShadowOrigin, uShadowScale: U.uShadowScale,
-      uNight: App.skyU.uNight,
+      uNight: App.skyU.uNight, uSnow: U.uSnow,
       uOrigin: { value: new THREE.Vector3(o.x || 0, o.y, o.z) },
       uDir: { value: new THREE.Vector2(o.dir[0], o.dir[1]).normalize() },
       uLen: { value: o.len },
@@ -496,7 +646,7 @@ function cityStreets(scene, P, R, U, H, C, opt) {
     var oy = y(o0[0], o0[1]);
     buildTraffic(scene, P, SR, U, {
       x: o0[0], y: oy, z: o0[1], len: opt.len, dir: dir,
-      lanes: lanesM, spacing: SR.range(60, 130) / Math.sqrt(Math.max(P.trafficRate || 1, 0.5)), rate: P.trafficRate || 1, speed: [11, 14],
+      lanes: lanesM, flat: P.biomeKey === 'penthouse', spacing: SR.range(60, 130) / Math.sqrt(Math.max(P.trafficRate || 1, 0.5)), rate: P.trafficRate || 1, speed: [11, 14],
       parked: parkM, parkLen: opt.parkLen,
       /* no part of a parked vehicle within 6.5 m of the block's end: the
          zebra and the stop line lie there (see buildTerrain) */

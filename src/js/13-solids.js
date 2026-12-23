@@ -247,6 +247,12 @@ function cactusTemplate(R, kind) {
   return finishGeo(B);
 }
 
+/* The scans walls and roofs are laid with (assets/ground), by facade kind. */
+var WALL_SCANS = { 0: 'boards', 3: 'ashlar', 4: 'brick' };
+function builtOf(o) {
+  var f = o.facade;
+  return f ? [WALL_SCANS[f.kind] || null, f.roof ? null : f.tiles || 'slates'] : [o.wall || null, null];
+}
 function solidMat(U, colour, opts) {
   opts = opts || {};
   /* opts.facade = { kind, win, bay, roof, doorW, doorH, round }: walls drawn as
@@ -254,10 +260,18 @@ function solidMat(U, colour, opts) {
      stone, 4 brick, 5 corrugated sheet. Lengths in metres in the object's own
      frame; the trim part (rib 1) is the roof. See the grain 4 branch below. */
   var fac = opts.facade || {}, scan = opts.scan && scanTex(opts.scan);
+  /* what it is built of (WALL_SCANS): opts.wall for a plain solid, or by the facade's kind */
+  var bt = builtOf(opts), wall = bt[0] && scanTex(bt[0]), roof = bt[1] && scanTex(bt[1]), defs = {};
+  if (scan) defs.SCAN = 1;
+  if (wall || roof) defs.MASON = 1;
+  if (opts.snow) defs.SNOWS = 1;
   return new THREE.ShaderMaterial({
-    defines: scan ? { SCAN: 1 } : {},
+    defines: defs,
     extensions: { derivatives: true },
     uniforms: {
+      uWallT: { value: (wall || roof || {}).map }, uWallN: { value: (wall || roof || {}).nor }, uRoofT: { value: (roof || wall || {}).map }, uRoofN: { value: (roof || wall || {}).nor },
+      uWallM: { value: new THREE.Vector3(wall ? (opts.wallK || 1) / wall.m : 0, roof ? 1 / roof.m : 0, fac.kind === 0 && !fac.lap ? 1 : 0) },
+      uNight: App.skyU.uNight, uFacLit: { value: fac.lit ? 1 : 0 },
       uScan: { value: scan && scan.map }, uScanN: { value: scan && scan.nor },
       uScanM: { value: new THREE.Vector2(scan ? 1 / scan.m : 1, opts.scanK == null ? 1.2 : opts.scanK) },
       uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol, uSnow: U.uSnow, uSnowCol: U.uSnowCol,

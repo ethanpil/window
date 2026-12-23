@@ -17,6 +17,17 @@ uniform sampler2D uScan, uScanN; uniform vec2 uScanM;
 #else
 #define LICHEN 0.45
 #endif
+#ifdef MASON
+/// What it is built of: courses of stone, brick, boards or concrete up the
+/// walls, tiles or slates up the roof, laid by the metre along each face and
+/// level round a tower. uWallM: tiles a metre for the walls and the roof
+/// (0: none), and 1 where the boards stand upright.
+#ifndef SCAN
+vec3 scanCol(vec3 t){ return t * t * 4.0; }
+#endif
+uniform sampler2D uWallT, uWallN, uRoofT, uRoofN; uniform vec3 uWallM;
+#endif
+uniform float uNight, uFacLit;
 float h3(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 /// smooth value noise: a hash alone is constant across its cell, which
 /// is what made lichen come out as flat squares
@@ -34,6 +45,30 @@ void main(){
     det = scanTri(uScan, uScanN, vMet * uScanM.x + vSeed * 0.37, normalize(vNl), uScanM.y, bent, hollow);
     /// the stone's own colour is chosen; the scan's veins and rust only lean on it
     det = mix(vec3(dot(det, vec3(0.333))), det, 0.45);
+    float rc = cos(vSeed), rs = sin(vSeed);
+    Nw = normalize(vec3(bent.x * rc - bent.z * rs, bent.y, bent.x * rs + bent.z * rc));
+    hollow *= 1.0 + 0.45 * (Nw.y - normalize(vNrm).y);
+  }
+#endif
+#ifdef MASON
+  {
+    vec3 nf = normalize(vNl); float part = step(0.5, vRib), flat_ = step(0.97, abs(nf.y));
+    vec2 hd = normalize(nf.xz + vec2(1e-5, 0.0));
+    vec3 T = mix(vec3(-hd.y, 0.0, hd.x), vec3(1.0, 0.0, 0.0), flat_), V = mix(normalize(vec3(-nf.x * nf.y, 1.0 - nf.y * nf.y, -nf.z * nf.y) + vec3(0.0, 1e-5, 0.0)), vec3(0.0, 0.0, 1.0), flat_);
+    vec2 q = vec2(dot(vMet, T), dot(vMet, V));
+    if (uFac2.z > 0.5 && part < 0.5) q.x = atan(dot(vMet.xz, vec2(-vToCam.y, vToCam.x)), dot(vMet.xz, vToCam) + 1e-5) * length(vMet.xz);
+    vec2 qw = (uWallM.z > 0.5 ? q.yx : q) * uWallM.x, qr = q * uWallM.y;
+    vec3 dw = texture2D(uWallT, qw).rgb, dr = texture2D(uRoofT, qr).rgb, nw = texture2D(uWallN, qw).rgb, nr = texture2D(uRoofN, qr).rgb;
+    /// (what stands upright in the trim is a chimney or a rail, not roof)
+    float on = step(1e-4, mix(uWallM.x, uWallM.y, part)) * (1.0 - part * (1.0 - step(0.1, abs(nf.y))));
+    if (uWallM.z > 0.5) nw.xy = nw.yx;
+    vec3 nt = mix(nw, nr, part);
+    det = mix(vec3(1.0), scanCol(mix(dw, dr, part)), on);
+    /// a rib between 0 and a half: one dressed stone, in its own shade
+    float dressed = step(0.05, vRib) * (1.0 - part);
+    det = mix(det, vec3(0.85 + 1.4 * vRib) * mix(vec3(1.0), sqrt(det), 0.35), dressed); on *= 1.0 - 0.7 * dressed;
+    hollow = mix(1.0, nt.b, on);
+    vec3 bent = normalize(nf + (T * (nt.x * 2.0 - 1.0) + V * (nt.y * 2.0 - 1.0)) * 1.1 * on);
     float rc = cos(vSeed), rs = sin(vSeed);
     Nw = normalize(vec3(bent.x * rc - bent.z * rs, bent.y, bent.x * rs + bent.z * rc));
     hollow *= 1.0 + 0.45 * (Nw.y - normalize(vNrm).y);
@@ -109,9 +144,15 @@ void main(){
       float kc = 1.0 - smoothstep(0.30, 0.85, wu / 0.076);
       g = 1.0 + 0.14 * cos(u / 0.076 * 6.2832) * kc;
     }
+#ifdef MASON
+    if (uWallM.x > 0.0) g = 1.0;
+#endif
     c *= mix(1.0, g, wall);
     /// the roof: tile courses up the slope, or the ribs of a tin roof down it
     float roofK = step(0.5, vRib) * smoothstep(0.15, 0.4, abs(nl.y));
+#ifdef MASON
+    if (uWallM.y > 0.0) roofK = 0.0;
+#endif
     float kR = 1.0 - smoothstep(0.30, 0.85, (uFac.w > 0.5 ? wu / 0.076 : wv / 0.2));
     c *= 1.0 - roofK * kR * (uFac.w > 0.5 ? 0.12 * (0.5 + 0.5 * cos(u / 0.076 * 6.2832)) : 0.26 * smoothstep(0.72, 1.0, fract(v / 0.2)));
     /// the door, on whichever wall faces the window
@@ -129,10 +170,20 @@ void main(){
     float inner = (1.0 - smoothstep(hw - ex, hw + ex, abs(wf.x))) * smoothstep(0.10 - ey, 0.10 + ey, wf.y) * (1.0 - smoothstep(0.52 - ey, 0.52 + ey, wf.y));
     float outer = (1.0 - smoothstep(hw + 0.07 / uFac.z - ex, hw + 0.07 / uFac.z + ex, abs(wf.x))) * smoothstep(0.075 - ey, 0.075 + ey, wf.y) * (1.0 - smoothstep(0.545 - ey, 0.545 + ey, wf.y));
     float kW = 1.0 - smoothstep(0.30, 0.85, max(wu, wv) * 2.5);
-    vec3 glass = vec3(0.004, 0.005, 0.006) + vHaze * 0.35 * pow(1.0 - abs(dot(normalize(vNrm), normalize(toC))), 2.0);
+    /// the sky in the panes, more of it in the upper ones and at a glance; the
+    /// shade of the reveal along the top and one side; glazing bars; someone in
+    float glance = pow(1.0 - abs(dot(normalize(vNrm), normalize(toC))), 3.0), paneY = (wf.y - 0.10) / 0.42;
+    vec3 glass = vec3(0.006, 0.007, 0.008) + vHaze * (0.05 + 0.10 * paneY * h3(vec3(wc, vSeed + 5.0)) + 0.55 * glance);
+    glass += vec3(1.0, 0.56, 0.22) * 0.55 * uFacLit * uNight * step(h3(vec3(wc, vSeed + 9.0)), 0.62) * (0.75 + 0.25 * paneY);
+    glass *= 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.05 + ey, 0.52 - wf.y));
+    float bars = max(1.0 - smoothstep(0.018 / uFac.z, 0.018 / uFac.z + ex, abs(wf.x)), 1.0 - smoothstep(0.008, 0.008 + ey, abs(wf.y - 0.33)));
     vec3 frameC = length(litC) * vec3(0.55, 0.54, 0.51);
     c = mix(c, frameC, (outer - inner) * has * wall * kW);
-    c = mix(c, glass, inner * has * wall * kW);
+    c = mix(c, mix(glass, frameC, bars * 0.85), inner * has * wall * kW);
+    /// the sill stands out and drops its shadow
+    float sill = (1.0 - smoothstep(hw * 1.25 - ex, hw * 1.25 + ex, abs(wf.x))) * has * wall * kW;
+    c = mix(c, frameC * 1.1, sill * smoothstep(0.045 - ey, 0.045 + ey, wf.y) * (1.0 - smoothstep(0.075 - ey, 0.075 + ey, wf.y)));
+    c *= 1.0 - 0.4 * sill * smoothstep(0.012 - ey, 0.02 + ey, wf.y) * (1.0 - smoothstep(0.045 - ey, 0.045 + ey, wf.y));
     c *= 1.0 - wall * (1.0 - kW) * uFac.y * 0.14;
     c = mix(c, c * vec3(0.16, 0.13, 0.10), door * kW);
     c *= 1.0 - 0.18 * wall * (1.0 - smoothstep(0.0, 0.7, v));
@@ -214,7 +265,12 @@ void main(){
     c *= 1.0 + 0.14 * (gn - 0.5) * bandLimit(vUp, 70.0);
   }
   /// snow lies on what faces the sky: stones, walls, roofs
-  if (uGrain > 1.5) {
+#if defined(MASON) || defined(SNOWS)
+  float holds = max(step(1.5, uGrain), 1.0 - step(0.5, vRib));      /* (the road itself is kept clear) */
+#else
+  float holds = step(1.5, uGrain);
+#endif
+  if (holds > 0.5) {
     float lies = smoothstep(0.24, 0.5, uSnow) * smoothstep(0.42, 0.72, Nw.y + 0.25 * (vn3(vWp * 3.1) - 0.5));
     c = mix(c, uSnowCol * 0.82 * (vCol / max(uBody, vec3(0.02)) + uSunCol * diff * sh), lies);
   }
