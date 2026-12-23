@@ -129,8 +129,13 @@ function govern(dt) {
   if (App.frameAvg > 19 || App.quality > 0) { App.qGood = 0; App.qBad += dt; } else { App.qGood += dt; App.qBad = 0; }
   var tier = App.qTier, slow = App.frameAvg > (App.quality > 2 ? 26 : 30) && App.quality > 1;
   if (App.qTrial && App.qGood > 15) { App.qTrial = false; saveFound(tier, App.qCap); }
-  if (App.qHeld && App.qGood > 8) { App.qHeld = false; saveFound(tier, App.qCap); }
-  if (App.qTrial ? App.qSettle > 6 && App.qBad > 5 || App.qSettle > 40 : App.qSettle > 5 && slow && tier > 0) {
+  /* smooth from the start at the lower tier: it was the machine. Smooth only
+     later: the screen was let go, and the tiers above are worth another try */
+  if (App.qHeld && App.qGood > 8) {
+    App.qHeld = false;
+    if (App.qSettle - App.qGood < 4) saveFound(tier, App.qCap); else App.qCap = topTier();
+  }
+  if (App.qTrial ? App.qSettle > 6 && App.qBad > 5 || App.qSettle > 40 && App.qGood < 5 : App.qSettle > 5 && slow && tier > 0) {
     /* 33 ms on the dot may be a screen held to 30 a second by a battery saver:
        step down, but write nothing until a lower tier has proved to be faster
        (above), which shows that it was the machine */

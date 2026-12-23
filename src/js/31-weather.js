@@ -178,7 +178,8 @@ function updateWeather(t) {
      metres a second. Each copy runs for 40 s, half a turn behind the other */
   var far = (0.009 + 0.009 * P.windBase) * 40 * (ph && ph.stars ? 0 : 1), turn = (t / 40) % 1, turn2 = (turn + 0.5) % 1, wd = U.uWindDir.value;
   S.uDeck.value.set(wd.x * far * (turn - 0.5), wd.y * far * (turn - 0.5), wd.x * far * (turn2 - 0.5), wd.y * far * (turn2 - 0.5));
-  S.uPhoto.value.z = ph && !ph.grey ? 1 : 0;
+  /* a glare to hold still: a sun that shows, about where the scene has it */
+  S.uPhoto.value.z = ph && !ph.grey && ph.e.sun > 0.3 && ph.e.el < SUN_TOP[ph.time] + 6 ? 1 : 0;
   S.uDeckW.value = Math.abs(turn * 2 - 1);
   mixHex(S.uZenith.value, A.zen, B.zen, k);
   desat(S.uZenith.value, W.desat);
