@@ -256,7 +256,7 @@ Every other stream is independent, so no feature's draws move another's:
 | key | kind | used for |
 |---|---|---|
 | `/build` + nonce | builder | the shared builder stream `R` builders receive |
-| `/build/<feature>` + nonce | builder sub-stream | grass, cacti, talus, near trees, houses, gardens, streets, bridge, walls, hedges, hedgerows, terrace wall, treeline, scatter, band, oasis, riparian, poles, night critters, presets |
+| `/build/<feature>` + nonce | builder sub-stream | grass, cacti, talus, near trees, houses, gardens, streets, bridge, walls, hedges, hedgerows, heath, falls, terrace wall, treeline, scatter, band, oasis, riparian, poles, night critters, presets |
 | `/<feature>` + nonce | layout, outside `LR` | `/path`, `/canyon`, `/cliff`, `/terrace`, `/valley`, `/dunes`, `/city` |
 | `/<feature>` | identity | `/landmark` (presence, kind, size), `/strata`, `/desert`, `/road`, `/cityair`, `/eye`, `/sprite/<kind>/<v>`, `/clutter/<kind>`, `/ground/n`, `/room`, `/frost`, `/fx` |
 | `/clock` + nonce | clock | `App.t` (unless a scene code pins it) |
@@ -421,6 +421,17 @@ doesn't list them.
 - `H` from `makeHeightField` — the analytic ground, used to build the mesh.
 - `App.Hm` — a bilinear sampler of the **mesh that was actually built**.
 
+The mesh is a fan of cells in front of the window (`FAN`, `QUALITY[tier].fan` =
+rings × rays): rows of rays from just behind the wall, rings spaced further apart
+with distance, so a cell covers about the same part of the picture wherever it
+is. `terrainCellAt(d, n)` is a cell's depth at `d`. Outside the fan `App.Hm`
+falls back on `H`. (A square grid warped toward the middle spent most of its
+cells to the sides and behind, and drew every shoreline in corners at low
+detail.)
+
+Mountains are `crags` (fins, gullies and lumps, used to push the valley's sides
+in and out as well as up) and then `benched` (cliffs with ledges between).
+
 After `buildTerrain`, `H` is reassigned to `App.Hm`. **Anything that sits on the
 ground must use `App.Hm`**, because the mesh cannot resolve fine detail at
 distance and an object placed at the analytic height will float.
@@ -533,13 +544,27 @@ solidMat(U, colour, opts)
 //  rib 0|1, ribN        ribbed cross-section     spines, spineCol   cactus spines
 //  grain 1 bark, 2 stone, 3 foliage (hedges)     barkN, barkPlate
 //  facade {kind, win, bay, roof, doorW, doorH, round}   → grain 4: boards, logs,
-//        render, stone, brick, corrugated; windows in bays, a door, roof courses
+//        render, stone, brick, corrugated; windows in bays, a door, roof courses;
+//        tiles: 'tiles' (else slates), lit (lamps in some windows), lap (boards laid flat)
+//  wall 'ashlar'|…      a plain solid laid with a scan   snow     snow lies on it
 //  varnish 1            desert varnish and bedding instead of lichen
 //  body2, lichen, tipCol/tipMix, nodes, twoTone, spin
 //  aoH                  contact-shadow height in metres (ambient only)
 //  lift 1               stands above the ground under it: bakedSun(…, 1)
 //  thin m               a painted line m wide that fades as it narrows past a pixel
 ```
+
+**Masonry.** Walls and roofs are laid with scans (`WALL_SCANS`, `builtOf`): the
+shader (`MASON`) works out each face's own across and up in metres and reads the
+wall's or the roof's scan once, colour and normal. `rib` 1 is roof or trim; a
+`rib` between 0 and ½ is one dressed stone in its own shade (an arch's ring).
+Upright trim (chimneys, rails) stays plain. `builtScans(P)` tells `assetsFor`
+which scans a place's landmark, bridge and houses ask for; it repeats
+`buildLandmark`'s first draws, so change the two together.
+
+**Shapes for structures:** `pushFace` (one flat face, wound away from a point
+inside), `pushSweep` (a square member along a line, mitred at the bends),
+`pushTaper` (a leg or pier), `pushRoofBand` (one storey of a square roof).
 
 Sun, baked shadow and cloud shadow are per fragment in solidMat; ambient and fog
 per vertex.
@@ -610,7 +635,9 @@ spray crowns, handing over to billboards between 36 and 48 m), and
 `cityBlock`/`cityBuilding`/`cityHeight` → `cityMesh` (facades) and `buildRoofs`
 (plant rooms, tanks, spires), `buildCityHouses`, `cityStreets` (lamps, trees,
 traffic), `cityBeacons`, `buildGlows`. `buildTraffic` serves the bridge and the
-streets; `buildFlakes` rain, snow, leaves and blossom; `buildSmoke` and
+streets: one instanced template (`vehicleGeo`) holds a car and a lorry, and the
+shader folds away the one not wanted and varies the car (saloon, hatchback,
+estate, tall); `buildFlakes` rain, snow, leaves and blossom; `buildSmoke` and
 `buildBeacon` attach to landmarks. The bakes: `bakeShadows` → `bakeStatic`,
 `bakeAO`, `bakeNear`; `applyShadowMap`.
 
@@ -767,12 +794,12 @@ The sky sphere has radius 3000.
 
 ### Quality tiers
 
-| tier | grid | drawn texture | supersample | post |
-|---|---|---|---|---|
-| low | 96 | 256 | – | off |
-| medium | 132 | 256 | 1.15 | on |
-| high | 180 | 512 | 1.5 | on |
-| ultra | 244 | 512 | 1.5 | on |
+| tier | ground fan | shadow grid | drawn texture | supersample | post |
+|---|---|---|---|---|---|
+| low | 150 × 140 | 96 | 256 | – | off |
+| medium | 210 × 190 | 132 | 256 | 1.15 | on |
+| high | 300 × 260 | 180 | 512 | 1.5 | on |
+| ultra | 400 × 340 | 244 | 512 | 1.5 | on |
 
 The world must not depend on the tier (§2): heights use `terrainCellAt` sized
 for the coarsest grid.
@@ -803,7 +830,12 @@ for the coarsest grid.
   from a baked tile, and at tier 1 and up mirrors the land: a small second
   rendering of what stands on the shore (`drawMirror`), broken by the waves.
 - **Snow** lies by slope on the ground, stones, walls, roofs and leaves
-  (`uSnow`). The ground's own noise only matters in a thin fall.
+  (`uSnow`). The ground's own noise only matters in a thin fall, which must
+  whiten the ground no later than the trees (`snowLaid`). High ground has its
+  own, by height, slope and noise (`hiS`), deepest in the gullies.
+- **The moor's cover** is a mosaic of heather, grass and bilberry (`heathF`),
+  coloured by the season (`MOOR_YEAR`); near by, `buildHeath` stands grown
+  heather and tussocks where the same pattern says.
 
 ### The room
 
@@ -1020,7 +1052,8 @@ tower without its podium, a hedge dashed. → `userData.noTrim`.
 | `bedTable` | `uBedY`/`uBedH`/`uBedC` (strata) |
 | `duneAt`/`ergDuneAt`/`washAt` | the dune term and its wash levelling (`kDn`) |
 | `P._inRiver` | `chanD` (the canyon's painted river) |
-| `terrainWarp`/`terrainCellAt`/`TERRAIN_SIZE` | the mesh buildTerrain makes |
+| `heathAt`, `moorYear` | `heathF`, `uHeath*` |
+| `vehicleGeo`'s `aPart` | `traffic.vert`/`.frag` |
 | `groundLum` (grass) | the terrain's broad octave (same rotation and offset) |
 
 ### Worth doing next
