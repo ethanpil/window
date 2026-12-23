@@ -13,6 +13,15 @@ float skyU(vec2 xz){
   return (rel + 0.7854) / 3.40339;
 }
 vec2 skyUv(vec3 d){ return vec2(skyU(d.xz + vec2(1e-5, 0.0)), clamp((asin(clamp(d.y, -1.0, 1.0)) + 0.02618) / 0.785398, 0.004, 0.996)); }
+/// The clouds move: the picture is carried down the wind as a deck overhead
+/// would be, slower the lower it is seen. No picture lasts for ever, so two
+/// copies take turns, each fading out before it has gone too far (uDeck: how
+/// far each has come, in deck heights; uDeckW: the turn, 0 first, 1 second).
+uniform vec4 uDeck; uniform float uDeckW;
+vec3 carried(vec3 d, vec2 by){
+  vec2 p = d.xz / max(d.y, 0.09) - by * smoothstep(0.0, 0.10, d.y);
+  return normalize(mix(d, normalize(vec3(p.x, 1.0, p.y)), smoothstep(0.09, 0.11, d.y)));
+}
 vec3 horizonMix(vec3 dir, vec3 away, vec3 toward, vec3 sunDir){
   float u = skyU(dir.xz + vec2(1e-5, 0.0)); u = abs(u); u = u > 1.0 ? 2.0 - u : u;
   return unpackSky(texture2D(uHorLut, vec2((u * 13.0 + 0.5) / 14.0, 0.5)).rgb) * uHorK;

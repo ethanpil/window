@@ -97,7 +97,7 @@ function buildPlants(scene, P, U, kind, items, opts) {
     iTint[i * 3] = c.r * S.range(0.94, 1.06); iTint[i * 3 + 1] = c.g; iTint[i * 3 + 2] = c.b * S.range(0.9, 1.1);
   }
   /* never thinned: the nearest are last, and they are few and cheap */
-  return plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, { sway: opts.sway || 0.03, k: lc.k, bands: 5, noTrim: true });
+  return plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, { sway: opts.sway || 0.055, k: lc.k, bands: 5, noTrim: true });
 }
 
 /* The card every plant shares. o: sway, k (leafK), bands up the card; near:
@@ -177,7 +177,7 @@ function buildTurf(scene, P, U, H, ok) {
     n++;
   }
   if (!n) return null;
-  return plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, { near: true, sway: 0.35, k: 0.86, far: [reach * 0.62, reach], bands: 2 });
+  return plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, { near: true, sway: 0.45, k: 0.86, far: [reach * 0.62, reach], bands: 2 });
 }
 
 /* Which clump stands for a flower; its petals take the flower's own colour. */
@@ -200,7 +200,7 @@ function plantFlowers(scene, P, U, sp, n, iPos, iAttr) {
     rect.set(tile.slice(0, 4), i * 4);
     var v = FR.range(0.85, 1.15); tint[i * 3] = g.r * v; tint[i * 3 + 1] = g.g * v; tint[i * 3 + 2] = g.b * v;
   }
-  return plantMesh(scene, U, M, m, pos, attr, rect, tint, { near: true, sway: 0.3, k: 0.4, far: dense ? [30, 40] : [24, 36], petal: sp.petal, tile: ti, bands: 2 });
+  return plantMesh(scene, U, M, m, pos, attr, rect, tint, { near: true, sway: 0.4, k: 0.4, far: dense ? [30, 40] : [24, 36], petal: sp.petal, tile: ti, bands: 2 });
 }
 
 /* ---------- ferns ----------
@@ -221,5 +221,5 @@ function buildFerns(scene, P, U, H) {
     pos.push(x, H(x, z) - s * 0.08, z); attr.push(s, tile[4] * (v < 0.5 ? -1 : 1), a, 1); rect.push(tile[0], tile[1], tile[2], tile[3]);
     c.copy(c1).lerp(c2, v); tint.push(c.r, c.g, c.b);
   }
-  if (pos.length) plantMesh(scene, U, M, pos.length / 3, new Float32Array(pos), new Float32Array(attr), new Float32Array(rect), new Float32Array(tint), { near: true, sway: 0.2, k: 0.7, far: [48, 62], bands: 2 });
+  if (pos.length) plantMesh(scene, U, M, pos.length / 3, new Float32Array(pos), new Float32Array(attr), new Float32Array(rect), new Float32Array(tint), { near: true, sway: 0.3, k: 0.7, far: [48, 62], bands: 2 });
 }

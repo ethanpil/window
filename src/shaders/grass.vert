@@ -26,7 +26,7 @@ void main(){
   float wave2 = gustWave(iPos.xz, uWindDir, uTime, 0.061, 0.62, 2.1);
   /// two turbulence rhythms, on the blade's own clock
   float flut = sin(uTime * 2.7 + iAttr2.x) * 0.30 + sin(uTime * 1.25 + iAttr2.x * 1.7) * 0.22;
-  float drive = uWind * (0.46 + 0.95 * uGust) * iAttr2.y;
+  float drive = (0.07 + uWind) * (0.46 + 0.95 * uGust) * iAttr2.y;
   float gust = max(0.55 + 0.40 * wave + 0.30 * wave2, 0.0);
   /// what the whole field feels
   float shape = max(gust + flut, 0.0);

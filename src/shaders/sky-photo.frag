@@ -1,7 +1,7 @@
 #include "tone.glsl"
 uniform vec3 uZenith, uSunCol, uSunDir, uMoonDir, uCloudL;
 uniform float uTime, uSunVis, uNight, uStars, uMoonPhase, uBow, uFlash;
-uniform vec2 uDrift;
+uniform sampler2D uSkyCloud; uniform vec2 uSkyOff;
 varying vec3 vDir;
 #include "horizon.glsl"
 #include "stars.glsl"
@@ -16,20 +16,17 @@ vec3 skyTap(vec2 uv){
 void main(){
   vec3 d = normalize(vDir), sd = normalize(uSunDir);
   float ang = acos(clamp(dot(d, sd), -1.0, 1.0));
-  /// The clouds move. The picture is carried along the wind as a deck
-  /// overhead would be, sliding slower the lower it is seen, for forty
-  /// seconds, while a second copy half a cycle behind fades in over it, so it
-  /// drifts for ever and never runs out. The glare round the sun stays put,
-  /// and so do the stars.
-  float ph = fract(uTime / 40.0), ph2 = fract(ph + 0.5);
-  float hold = smoothstep(0.06, 0.24, ang) * (1.0 - uStars) * smoothstep(0.0, 0.10, d.y);
+  /// The deck slides (horizon.glsl), and its clouds swell and fray a little
+  /// as they go. One copy gives way to the other here before there, by the
+  /// same slow noise, so clouds form and dissolve and the sky never fades as
+  /// a whole. The glare round the sun stays put, and so do the stars.
+  float hold = mix(1.0, smoothstep(0.06, 0.24, ang), smoothstep(0.0, 0.4, uSunVis)) * (1.0 - uStars);
   vec2 p = d.xz / max(d.y, 0.09);
-  vec3 d1 = normalize(vec3(p.x - uDrift.x * (ph - 0.5) * hold, 1.0, p.y - uDrift.y * (ph - 0.5) * hold));
-  vec3 d2 = normalize(vec3(p.x - uDrift.x * (ph2 - 0.5) * hold, 1.0, p.y - uDrift.y * (ph2 - 0.5) * hold));
-  float low = smoothstep(0.09, 0.11, d.y);
-  d1 = normalize(mix(d, d1, low)); d2 = normalize(mix(d, d2, low));
-  float w = abs(ph * 2.0 - 1.0);
-  vec3 sky = unpackSky(mix(skyTap(skyUv(d1)), skyTap(skyUv(d2)), w)) * uPhotoK;
+  float n1 = texture2D(uSkyCloud, p * 0.13 + uSkyOff).r, n2 = texture2D(uSkyCloud, p * 0.17 + uSkyOff.yx + 0.37).r;
+  vec2 fray = (vec2(n1, n2) - 0.5) * 0.05;
+  float w = clamp((uDeckW - 0.5) * 2.4 + 0.5 + clamp((n1 - 0.5) * 1.6, -0.7, 0.7), 0.0, 1.0);
+  w = w * w * (3.0 - 2.0 * w);
+  vec3 sky = unpackSky(mix(skyTap(skyUv(carried(d, (uDeck.xy + fray) * hold))), skyTap(skyUv(carried(d, (uDeck.zw + fray) * hold))), w)) * uPhotoK;
   sky = mix(sky, uZenith, smoothstep(0.62, 0.80, d.y));
   /// the land's haze and the sky meet at the horizon in one colour
   sky = mix(horizonMix(d, vec3(0.0), vec3(0.0), sd), sky, smoothstep(-0.012, 0.045, d.y));

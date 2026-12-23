@@ -450,7 +450,7 @@ function cityStreets(scene, P, R, U, H, C, opt) {
   for (var ti2 = 0; ti2 < trees.length; ti2++)
     App._shadows.push([trees[ti2][0], trees[ti2][1], trees[ti2][2], 2.4 * trees[ti2][3], bare ? 0.35 : 0.85, 6.5 * trees[ti2][3] * trees[ti2][5]]);
   /* a street tree is pruned up clear of the traffic: seven to nine metres */
-  if (trees.length && !buildPlants(scene, P, U, 'broadleaf', trees.map(function (t) { return [t[0], t[1], t[2], 7.4 * t[3] * t[5]]; }), { name: 'street', sway: 0.015, slim: true })) {
+  if (trees.length && !buildPlants(scene, P, U, 'broadleaf', trees.map(function (t) { return [t[0], t[1], t[2], 7.4 * t[3] * t[5]]; }), { name: 'street', sway: 0.035, slim: true })) {
     var T = { pos: [], nor: [], idx: [], rib: [] };
     pushCyl(T, 0, 0, 0, 0.16, 0.11, 3.0, 6);
     var trunk = finishGeo(T);

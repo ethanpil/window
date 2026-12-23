@@ -78,7 +78,7 @@ function shareCommon(scene) {
     uSkyOp: S.uCloudOp, uSkyOff: S.uOff1, uSkyOff2: S.uOff2, uCloudShift: U.uCloudShift,
     uNearMap: U.uNearMap, uNearR: U.uNearR
   };
-  if (App.photo) ['uSkyPhoto', 'uHorLut', 'uPhoto', 'uPhotoK', 'uHorK'].forEach(function (k) { common[k] = S[k]; });
+  if (App.photo) ['uSkyPhoto', 'uHorLut', 'uPhoto', 'uPhotoK', 'uHorK', 'uDeck', 'uDeckW'].forEach(function (k) { common[k] = S[k]; });
   /* Light is worked out in linear units, and colours are picked in screen
      units. Every colour a material was given is turned here, once, except the
      ones that are light already (the sky's and the weather's, set each frame);

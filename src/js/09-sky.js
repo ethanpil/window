@@ -70,7 +70,7 @@ function buildSky(scene, P, R, U) {
     uMoonDir: { value: new THREE.Vector3(0, 0.6, -0.8) },
     uMoonPhase: { value: R.range(0.15, 1.0) },
     uStarK: { value: 0.5 }, uMoonVis: { value: 1 }, uStars: { value: 0 }, uFlash: { value: 0 },
-    uDrift: { value: new THREE.Vector2() },
+    uDeck: { value: new THREE.Vector4() }, uDeckW: { value: 0 },
     uSkyPhoto: { value: null }, uHorLut: { value: null },
     uPhoto: { value: new THREE.Vector4() }, uPhotoK: { value: new THREE.Vector3(1, 1, 1) }, uHorK: { value: new THREE.Vector3(1, 1, 1) },
     uTime: U.uTime,

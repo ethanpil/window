@@ -174,7 +174,11 @@ function updateWeather(t) {
 
   if (ph) PK.multiplyScalar(ph.e.gain);
   S.uHorK.value.copy(PK);
-  S.uDrift.value.copy(U.uWindDir.value).multiplyScalar(0.05 + 0.07 * P.windBase);
+  /* the clouds of the photograph: a deck a kilometre up, going by at 9 to 20
+     metres a second. Each copy runs for 40 s, half a turn behind the other */
+  var far = (0.009 + 0.009 * P.windBase) * 40 * (ph && ph.stars ? 0 : 1), turn = (t / 40) % 1, turn2 = (turn + 0.5) % 1, wd = U.uWindDir.value;
+  S.uDeck.value.set(wd.x * far * (turn - 0.5), wd.y * far * (turn - 0.5), wd.x * far * (turn2 - 0.5), wd.y * far * (turn2 - 0.5));
+  S.uDeckW.value = Math.abs(turn * 2 - 1);
   mixHex(S.uZenith.value, A.zen, B.zen, k);
   desat(S.uZenith.value, W.desat);
   S.uZenith.value.multiplyScalar(lerp(0.72, 1.0, lightMul));

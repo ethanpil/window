@@ -134,7 +134,7 @@ function buildHedgeLines(scene, P, U, H, lines, hgt, HR) {
       p[5] *= 0.62; p[6] = 0.4;
     });
   });
-  buildPlants(scene, P, U, 'hedge', twigs, { name: 'hedge', sway: 0.015 });
+  buildPlants(scene, P, U, 'hedge', twigs, { name: 'hedge', sway: 0.03 });
   var col = new THREE.Color(P.seasonKey === 'winter' ? '#3f4430' : (P.seasonKey === 'autumn' ? '#4c4a2a' : '#34482a')).multiplyScalar(P.treeTint || 1);
   if (twigs.length) {
     col.multiplyScalar(0.75);

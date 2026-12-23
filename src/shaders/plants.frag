@@ -4,6 +4,9 @@ uniform sampler2D uMap, uLit, uLit2; uniform float uTime, uSnow, uLeafK, uLeafL;
 uniform vec3 uPetal; uniform float uPetalL;
 #endif
 varying vec2 vUv; varying vec4 vHz; varying vec3 vSun, vSunCol, vUp, vSide, vDown, vTint; varying vec2 vFlut;
+#ifndef NEAR
+varying vec4 vBough;
+#endif
 /// Lit from six baked answers (tools/bake/plants.py): how bright each point
 /// is with a wide sun to the left, right, above, in front and behind it, its
 /// own shade and the light through its leaves included. A sun anywhere is the
@@ -11,6 +14,15 @@ varying vec2 vUv; varying vec4 vHz; varying vec3 vSun, vSunCol, vUp, vSide, vDow
 void main(){
   /// leaves shiver: a few texels, more the higher up the plant
   vec2 uvw = vUv + vFlut.x * vec2(sin(uTime * 2.3 + vUv.y * 170.0 + vUv.x * 60.0), 0.6 * sin(uTime * 2.9 + vUv.x * 210.0));
+  float inside = 1.0;
+#ifndef NEAR
+  /// boughs rise and fall, each side and storey in its own time, more the
+  /// further they reach from the trunk
+  float reach = smoothstep(0.03, 0.42, abs(vBough.x)), q = uTime * 1.6 + vBough.y + vBough.x * 5.0 + vFlut.y * 4.0;
+  vec2 bob = vFlut.x / vBough.w * 8.0 * reach * vec2(0.5 * sin(q * 0.77 + 1.3), sin(q) + 0.4 * sin(q * 1.9 + vFlut.y * 6.0));
+  uvw += bob * vBough.zw;
+  inside = step(abs(vBough.x + bob.x), 0.5) * step(vFlut.y + bob.y, 1.0);      /* not into the next picture */
+#endif
   vec4 t = texture2D(uMap, uvw);
   /// mip-maps thin fine twigs out: hold the outline to a pixel's width, and
   /// let the smaller sizes keep their cover
@@ -21,6 +33,7 @@ void main(){
   /// the foot of a clump melts into the ground it grows from
   a *= smoothstep(0.02, 0.34, vFlut.y);
 #endif
+  a *= inside;
   if (a < 0.04) discard;
   vec3 A = texture2D(uLit, uvw).rgb, B = texture2D(uLit2, uvw).rgb;
   A *= A * 1.5; B.xy *= B.xy * 1.5;

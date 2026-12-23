@@ -782,6 +782,12 @@ for the coarsest grid.
 - **Sky:** `pickSky(P, hour)` chooses a photograph for the weather and hour, turned
   so its sun is where the seed put the sun; its own light (`sky.json`) lights the
   land, and its own horizon colours the haze (`PHOTO`). The drawn sky remains.
+- **Moving clouds:** the photograph is carried down the wind as a deck overhead
+  (`carried`, `uDeck`), two copies taking turns; the water mirrors the same
+  motion. The land's cloud shadows still come from the drawn cloud texture.
+- **Wind in plants** (`plants.vert`/`.frag`): each leans with the gusts and sways
+  at a pace set by its height; in trees the boughs also bob (`vBough`) and the
+  leaves shiver. A little air (`air`) is always moving.
 - **Exposure** (31-weather.js) is set as a photographer would: open for dark
   ground and shade, closed for sand and snow, up for a snowfall.
 - **Ambient:** `hemi(n, amb)` — sky from above, the ground's bounce (`uGroundCol`,

@@ -2,6 +2,9 @@ attribute vec3 iPos; attribute vec4 iAttr, iRect; attribute vec3 iTint;
 uniform float uTime, uWind, uGust, uFogDensity, uShadow, uSway, uSnow; uniform vec2 uFar;
 uniform vec2 uWindDir; uniform vec3 uCamPos, uSunCol, uAmbCol, uFogCol, uSunDir;
 varying vec2 vUv; varying vec4 vHz; varying vec3 vSun, vSunCol, vUp, vSide, vDown, vTint; varying vec2 vFlut;
+#ifndef NEAR
+varying vec4 vBough;
+#endif
 #include "common.glsl"
 /// A plant is a picture that turns to face the window. iAttr: height, width
 /// over height (negative: mirrored), a number of its own, how far it sways.
@@ -21,12 +24,18 @@ void main(){
 #endif
   vec3 lp = right * position.x * size * wide + up * position.y * size;
   float gust = gustWave(iPos.xz, uWindDir, uTime, 0.10, 0.9, 0.0);
-  float sway = gust * 0.5 + sin(uTime * 0.62 + ph) * 0.35 + sin(uTime * 1.27 + ph * 2.1 + position.x) * 0.15;
-  lp.xz += uWindDir * (sway + 0.35) * uWind * (0.35 + 0.75 * uGust) * position.y * position.y * size * uSway * iAttr.w;
+  /// each at its own pace, a tall tree slower than a small one, and never
+  /// quite still: the calmest day has a breath of air
+  float pace = clamp(3.4 / sqrt(max(iAttr.x, 0.1)), 0.9, 2.6) * (0.85 + 0.3 * fract(ph * 7.31)), air = 0.14 + 0.92 * uWind;
+  float sway = gust * 0.45 + sin(uTime * pace + ph) * 0.34 + sin(uTime * pace * 1.83 + ph * 2.1 + position.x) * 0.16;
+  lp.xz += uWindDir * (sway + 0.35) * air * (0.35 + 0.75 * uGust) * position.y * position.y * size * uSway * iAttr.w;
   vec3 wp = iPos + lp;
   vUv = iRect.xy + vec2(uv.x * flip + 0.5 - 0.5 * flip, uv.y) * iRect.zw;
   vFlut.y = uv.y;
-  vFlut.x = uWind * (0.4 + 0.6 * uGust) * smoothstep(0.12, 0.6, uv.y) * iRect.w * 0.0016;
+  vFlut.x = air * (0.4 + 0.6 * uGust) * smoothstep(0.12, 0.6, uv.y) * iRect.w * 0.0016;
+#ifndef NEAR
+  vBough = vec4((uv.x - 0.5) * flip, ph, iRect.zw);
+#endif
   /// the sun as the picture sees it: to its right, above it, in front of it
   vec3 L = normalize(uSunDir);
   vSun = vec3(dot(L, right) * flip, L.y, dot(L, toCam));

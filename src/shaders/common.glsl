@@ -95,7 +95,8 @@ float cloudShade(vec2 p, float t){
 #ifdef PHOTO
 vec3 skyMirror(vec3 r, vec3 fogCol, vec3 sunDir, vec3 zen, vec3 cl, vec3 cd){
   float h = max(r.y, 0.0);
-  vec3 s = unpackSky(texture2D(uSkyPhoto, skyUv(normalize(vec3(r.x, h, r.z)))).rgb) * uPhotoK;
+  vec3 q = normalize(vec3(r.x, h, r.z));
+  vec3 s = unpackSky(mix(texture2D(uSkyPhoto, skyUv(carried(q, uDeck.xy))).rgb, texture2D(uSkyPhoto, skyUv(carried(q, uDeck.zw))).rgb, uDeckW)) * uPhotoK;
   return mix(mix(horizonAt(r, fogCol, sunDir), s, smoothstep(0.0, 0.05, h)), zen, smoothstep(0.62, 0.80, h)); }
 #else
 vec3 skyMirror(vec3 r, vec3 fogCol, vec3 sunDir, vec3 zen, vec3 cl, vec3 cd){
