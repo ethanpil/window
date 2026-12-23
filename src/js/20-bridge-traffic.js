@@ -29,7 +29,7 @@ function pushSweep(B, pts, z, hy, hz) {
 function pushTaper(B, cx, cz, y0, x0, z0, y1, x1, z1) {
   var at = function (sx, sz, top) { return [cx + sx * (top ? x1 : x0), top ? y1 : y0, cz + sz * (top ? z1 : z0)]; }, ref = [cx, (y0 + y1) * 0.5, cz];
   [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]].forEach(function (e) { pushFace(B, [at(e[0], e[1], 0), at(e[2], e[3], 0), at(e[2], e[3], 1), at(e[0], e[1], 1)], ref); });
-  pushFace(B, [at(-1, -1, 1), at(1, -1, 1), at(1, 1, 1), at(-1, 1, 1)], ref);
+  for (var e = 0; e < 2; e++) pushFace(B, [at(-1, -1, e), at(1, -1, e), at(1, 1, e), at(-1, 1, e)], ref);
 }
 /* what the masonry and concrete ones are built of (WALL_SCANS); an arch or a girder is bare steel */
 var BRIDGE_WALL = { stone: 'ashlar', suspension: 'concrete' };
@@ -53,7 +53,7 @@ function bridgeGeo(P, R, H) {
      tarmac grey; the lines on it are their own white mesh; the approaches
      stand on earth banks, also their own mesh. */
   var BR = RNG(P.base + '/build/bridge' + (P.nonce ? '/' + P.nonce : ''));
-  var trims = [], stones = [], mark = function (fn) { var a0 = B.rib.length; fn(); trims.push(a0, B.rib.length); };
+  var trims = [], stones = [], concrete = [], mark = function (fn) { var a0 = B.rib.length; fn(); trims.push(a0, B.rib.length); };
   var Mk = { pos: [], nor: [], idx: [], rib: [] }, Ek = { pos: [], nor: [], idx: [], rib: [] };
   /* the roadway, and its tarmac the whole length of the road */
   pushBox(B, 0, 0, 0, span * 0.5, th * 0.5, deckW * 0.5, 0);
@@ -125,6 +125,7 @@ function bridgeGeo(P, R, H) {
   };
   if (kind === 'suspension') {
     var towH = drop * R.range(0.42, 0.72), tx = span * R.range(0.20, 0.30);
+    var mast0 = B.rib.length;
     for (i = -1; i <= 1; i += 2) {
       /* the legs go all the way down, to the river or the gorge side */
       /* and stand beside the deck, their inner faces behind the kerb: on a
@@ -140,6 +141,7 @@ function bridgeGeo(P, R, H) {
       if (towH > 14) pushTaper(B, i * tx, 0, towH * 0.52 - 0.8, 0.85, legZ, towH * 0.52 + 0.8, 0.85, legZ);
       pushBox(B, i * tx, -th * 0.5 - 0.9, 0, 1.2, 0.6, legZ, 0);      /* the cross-beam under the deck */
     }
+    concrete.push(mast0, B.rib.length);
     /* The main cable hangs between the tower tops and dips to just above the
        deck at mid-span; past each tower a backstay runs down to an anchorage
        at the abutment. It used to be one cosh curve over the whole span, which
@@ -168,7 +170,9 @@ function bridgeGeo(P, R, H) {
       pushSweep(B, xs2.map(function (x) { return [x, cableY(x)]; }), zc, 0.22, 0.22);
       /* anchor blocks, beside the road on the approach, not on it, reaching
          down into the bank as it slopes away */
+      mast0 = B.rib.length;
       for (i = -1; i <= 1; i += 2) pushBox(B, i * anchorX, -1.05, sgn2 * (deckW * 0.5 + 1.05), 2.0, 2.45, 1.4, 0);
+      concrete.push(mast0, B.rib.length);
     }
   } else if (kind === 'arch') {
     /* A steel arch springs from low on the gorge walls and rises to its crown
@@ -295,7 +299,10 @@ function bridgeGeo(P, R, H) {
     }
   }
   P.bridgeSpan = span; P.bridgeW = deckW; P.bridgeTh = th; P.bridgeRoad = roadHalf * 2;
-  for (i = 0; i < B.rib.length; i++) B.rib[i] = 0;
+  /* a suspension bridge's towers and anchorages are concrete, the rest of it
+     steel (solid.frag, MASON) */
+  for (i = 0; i < B.rib.length; i++) B.rib[i] = kind === 'suspension' ? 0.04 : 0;
+  for (i = 0; i < concrete.length; i += 2) for (var t1 = concrete[i]; t1 < concrete[i + 1]; t1++) B.rib[t1] = 0;
   for (i = 0; i < trims.length; i += 2) for (var t2 = trims[i]; t2 < trims[i + 1]; t2++) B.rib[t2] = 1;
   for (i = 0; i < stones.length; i += 3) for (t2 = stones[i]; t2 < stones[i + 1]; t2++) B.rib[t2] = stones[i + 2];
   P.bridgeLines = finishGeo(Mk); P.bridgeBank = finishGeo(Ek);
@@ -339,7 +346,7 @@ function buildBridge(scene, P, R, U, H) {
    they can be seen. aPart: what it is (0 paint, 1 glasshouse, 2 roof, 3 wheel,
    4 shadow, 5 chassis, 6 the lorry's box), whose it is (0 car, 1 lorry), and
    two numbers of its own: on the glasshouse, along and up the pane; on a
-   wheel, its hub; on a car's back end, how far it follows the roof line. */
+   wheel, how far out from its hub, and whether it is the outer face. */
 function vehicleGeo(wheels) {
   var key = wheels ? 'w' : 'f', C = vehicleGeo.cache || (vehicleGeo.cache = {});
   if (C[key]) return C[key];
@@ -358,12 +365,12 @@ function vehicleGeo(wheels) {
     for (k = begin * 3; k < pos.length; k += 3) { var l = Math.sqrt(n[k] * n[k] + n[k + 1] * n[k + 1] + n[k + 2] * n[k + 2]) || 1; nor.push(n[k] / l, n[k + 1] / l, n[k + 2] / l); }
     begin = pos.length / 3;
   };
-  var loft = function (rows, p, own, caps, ab) {      /* rows: rings of [x, y, z], all alike, back to front */
+  var loft = function (rows, p, own, caps) {      /* rows: rings of [x, y, z], all alike, back to front */
     var i0 = idx.length, m = rows[0].length, b0 = pos.length / 3, i, k;
-    rows.forEach(function (r, ri) { r.forEach(function (v, vi) { var q = ab ? ab(ri, vi) : [v[3], 0]; add(v[0], v[1], v[2], p, own, q[0], q[1]); }); });
+    rows.forEach(function (r) { r.forEach(function (v) { add(v[0], v[1], v[2], p, own); }); });
     for (i = 0; i < rows.length - 1; i++) for (k = 0; k < m - 1; k++) { var o = b0 + i * m + k; idx.push(o, o + 1, o + m, o + 1, o + m + 1, o + m); }
     if (caps) [0, rows.length - 1].forEach(function (ri) {
-      var c0 = pos.length / 3; rows[ri].forEach(function (v) { add(v[0], v[1], v[2], p, own, v[3]); });
+      var c0 = pos.length / 3; rows[ri].forEach(function (v) { add(v[0], v[1], v[2], p, own); });
       for (k = 1; k < m - 1; k++) if (ri) idx.push(c0, c0 + k, c0 + k + 1); else idx.push(c0, c0 + k + 1, c0 + k);
     });
     close(i0);
@@ -377,18 +384,18 @@ function vehicleGeo(wheels) {
     });
     close(i0);
   };
-  /* ---- the car: sections [x, sill, half width, shoulder height, top height, follows the roof line] */
-  var secs = [[-0.5, 0.30, 0.80, 0.52, 0.56, 1], [-0.485, 0.17, 0.92, 0.57, 0.625, 1], [-0.40, 0.13, 0.985, 0.60, 0.65, 0.6], [-0.18, 0.13, 1, 0.61, 0.64, 0], [0.10, 0.13, 1, 0.60, 0.63, 0], [0.27, 0.13, 0.985, 0.565, 0.61, 0], [0.42, 0.14, 0.94, 0.47, 0.545, 0], [0.482, 0.17, 0.84, 0.39, 0.45, 0], [0.5, 0.22, 0.70, 0.33, 0.36, 0]];
+  /* ---- the car: sections [x, sill, half width, shoulder height, top height] */
+  var secs = [[-0.5, 0.30, 0.80, 0.52, 0.56], [-0.485, 0.17, 0.92, 0.57, 0.625], [-0.40, 0.13, 0.985, 0.60, 0.65], [-0.18, 0.13, 1, 0.61, 0.64], [0.10, 0.13, 1, 0.60, 0.63], [0.27, 0.13, 0.985, 0.565, 0.61], [0.42, 0.14, 0.94, 0.47, 0.545], [0.482, 0.17, 0.84, 0.39, 0.45], [0.5, 0.22, 0.70, 0.33, 0.36]];
   loft(secs.map(function (q) {
-    var w = q[2] * 0.5, x = q[0], r = q[5];
-    return [[x, q[1], -w * 0.93, r], [x, (q[1] + q[3]) * 0.5, -w, r], [x, q[3], -w * 0.97, r], [x, q[4], -w * 0.80, r], [x, q[4] + 0.012, 0, r], [x, q[4], w * 0.80, r], [x, q[3], w * 0.97, r], [x, (q[1] + q[3]) * 0.5, w, r], [x, q[1], w * 0.93, r]];
+    var w = q[2] * 0.5, x = q[0];
+    return [[x, q[1], -w * 0.93], [x, (q[1] + q[3]) * 0.5, -w], [x, q[3], -w * 0.97], [x, q[4], -w * 0.80], [x, q[4] + 0.012, 0], [x, q[4], w * 0.80], [x, q[3], w * 0.97], [x, (q[1] + q[3]) * 0.5, w], [x, q[1], w * 0.93]];
   }), 0, 0, true);
   /* the glasshouse: four panes leaning in, and the roof */
   var gb = [[-0.41, -0.44], [0.245, -0.44], [0.245, 0.44], [-0.41, 0.44]], gt = [[-0.27, -0.355], [0.055, -0.355], [0.055, 0.355], [-0.27, 0.355]], q, i0;
   for (q = 0; q < 4; q++) {
     var r2 = (q + 1) % 4; i0 = idx.length;
     var back = function (v) { return v === 0 || v === 3 ? 2 : 0; };      /* the back of it moves with the kind of car (shader) */
-    var c0 = add(gb[q][0], 0.62, gb[q][1], 1, 0, 0 + back(q) * 2, 0); add(gb[r2][0], 0.62, gb[r2][1], 1, 0, 1 + back(r2) * 2, 0); add(gt[r2][0], 0.965, gt[r2][1], 1, 0, 1 + back(r2) * 2, 1); add(gt[q][0], 0.965, gt[q][1], 1, 0, 0 + back(q) * 2, 1);
+    var c0 = add(gb[q][0], 0.565, gb[q][1], 1, 0, 0 + back(q) * 2, 0); add(gb[r2][0], 0.565, gb[r2][1], 1, 0, 1 + back(r2) * 2, 0); add(gt[r2][0], 0.965, gt[r2][1], 1, 0, 1 + back(r2) * 2, 1); add(gt[q][0], 0.965, gt[q][1], 1, 0, 0 + back(q) * 2, 1);
     idx.push(c0, c0 + 2, c0 + 1, c0, c0 + 3, c0 + 2); close(i0);
   }
   i0 = idx.length;

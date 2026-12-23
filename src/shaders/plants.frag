@@ -55,7 +55,7 @@ void main(){
   /// snow lies where light falls from straight above
 #ifdef NEAR
   /// a dusting whitens the tips only; the sward goes white with the ground
-  float laid = smoothstep(0.30, 0.75, uSnow) * smoothstep(0.02, 0.16, A.b) + 0.5 * uSnow * smoothstep(0.55, 1.0, vFlut.y);
+  float laid = smoothstep(0.08, 0.42, uSnow) * smoothstep(0.02, 0.16, A.b) + 0.5 * uSnow * smoothstep(0.55, 1.0, vFlut.y);
 #else
   float laid = uSnow * smoothstep(0.02, 0.16, A.b + 0.03 * uSnow);
 #endif

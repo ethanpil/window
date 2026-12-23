@@ -162,7 +162,7 @@ function landmarkGeo(kind, R) {
      one, which is what lets a roof sit on a wall of a different shade. */
   var trims = [];
   var mark = function (fn) { var a0 = B.rib.length; fn(); trims.push(a0, B.rib.length); };
-  var smokeAt = null, round = 0;            /* where a chimney top actually is, if the shape knows */
+  var smokeAt = null, round = 0, blind = [];            /* where a chimney top actually is, if the shape knows */
   if (kind === 'lighthouse') {
     /* the tower's sides sweep in a curve, then a moulding, the gallery and
        its railing, the glazed lantern under a domed roof */
@@ -246,6 +246,7 @@ function landmarkGeo(kind, R) {
       } else pushBox(B, -hw * 0.5 - 0.016, hh + rise * 0.5, 0, rl, 0.014, hd * 1.10, 0, sl);
     });
     var ch0 = hh + rise * 0.34 - 0.05, ch1 = hh + rise + 0.23;                          /* the chimney, up through the slope */
+    blind.push(B.rib.length);
     pushBox(B, hw * 0.66, (ch0 + ch1) * 0.5, 0, 0.045, (ch1 - ch0) * 0.5, 0.045, R.range(0, 0.5));
     if (R.f() < 0.55) pushBox(B, -hw - 0.13, hh * 0.34, 0, 0.14, hh * 0.34, hd * 0.66, 0);
   } else if (kind === 'smokestack') {
@@ -294,9 +295,10 @@ function landmarkGeo(kind, R) {
       for (var bh = 0; bh < 2; bh++) {
         pushBox(B, sx1 ? 0 : s1 * 0.17, 0.24 + bh * 0.24, sx1 ? s1 * 0.17 : 0, sx1 ? 0.17 : 0.007, 0.007, sx1 ? 0.007 : 0.17, 0);
         for (var cr = -1; cr <= 1; cr += 2) {
-          var tl = Math.sqrt(0.34 * 0.34 + 0.24 * 0.24) * 0.5, ta = cr * Math.atan2(0.24, 0.34);
-          if (sx1) pushBox(B, 0, 0.12 + bh * 0.24, s1 * 0.17, tl, 0.004, 0.004, 0, ta);
-          else pushBox(B, s1 * 0.17, 0.12 + bh * 0.24, 0, tl, 0.004, 0.004, 1.5708, ta);
+          /* (the lower ones stop short of the ground, where the plinth is drawn down) */
+          var td = bh ? 0.24 : 0.20, ty = bh ? 0.36 : 0.14, tl = Math.sqrt(0.34 * 0.34 + td * td) * 0.5, ta = cr * Math.atan2(td, 0.34);
+          if (sx1) pushBox(B, 0, ty, s1 * 0.17, tl, 0.004, 0.004, 0, ta);
+          else pushBox(B, s1 * 0.17, ty, 0, tl, 0.004, 0.004, 1.5708, ta);
         }
       }
     }
@@ -326,6 +328,8 @@ function landmarkGeo(kind, R) {
   for (i = 0; i < B.rib.length; i++) B.rib[i] = 0;
   for (i = 0; i < trims.length; i += 2)
     for (var t2 = trims[i]; t2 < trims[i + 1]; t2++) B.rib[t2] = 1;
+  /* a chimney is built of what the walls are, with no window in it (solid.frag) */
+  for (i = 0; i < blind.length; i++) for (t2 = 0; t2 < 24; t2++) B.rib[blind[i] + t2] = 0.02;
   /* a plinth: everything that stood on the ground carries on down into it, so
      a building set level on a slope meets the ground on the downhill side
      instead of standing on air */
@@ -390,7 +394,7 @@ function buildLandmark(scene, P, R, U, H, G) {
   /* Whether there is one, what it is and how big are part of what this place
    is, so they come from an identity stream: drawn from R, which carries the
    layout nonce, a reshuffle turned a barn into a tower. Where it stands is
-   layout and stays on R. */
+   layout, on a stream of its own (LR). */
   var IR = RNG(P.base + '/landmark');
   var present = IR.f() <= 0.72, kind = opts.length ? IR.pick(opts) : null;
   var L = kind ? LANDMARKS[kind] : null, sz = L ? IR.range(L.scale[0], L.scale[1]) : 0;
@@ -405,7 +409,9 @@ function buildLandmark(scene, P, R, U, H, G) {
   /* where the middle of the view is sea or cliff, look wider after twenty
      tries: inside a 4:3 window, then the 16:9 one, rather than have none */
   var lims = [lim, featureHalfAngle(P, 4 / 3) * (App.bare ? 1.05 : 0.80), visibleHalfAngle(P) * (App.bare ? 1.05 : 0.80)];
-  var side = R.f() < 0.5 ? -1 : 1;
+  /* its own stream: what is built before it draws from R by the tier */
+  var LR = RNG(P.base + '/build/landmark' + (P.nonce ? '/' + P.nonce : ''));
+  var side = LR.f() < 0.5 ? -1 : 1;
   /* How far off it can stand and still be read. Fog sets one limit: past it
      the landmark is the colour of the air. Its own height sets the other: a
      thing too small to make out is not a landmark either. Neither limit was
@@ -420,9 +426,9 @@ function buildLandmark(scene, P, R, U, H, G) {
      Look for dry ground, trying either side of the view, and rather than put
      a building under water, have none. */
   var wet = function (px, pz) {
-    if (P.waterY != null && kind !== 'jetty' && H(px, pz) < P.waterY + 0.6) return true;
+    if (P.waterY != null && kind !== 'jetty' && G(px, pz) < P.waterY + 0.6) return true;
     /* nor inside a building: keep clear of every city footprint */
-    var bxs = App._boxes || [], r = sz * 0.35;
+    var bxs = App._boxes || [], r = sz * Math.max(bb.max.x, -bb.min.x, bb.max.z, -bb.min.z);
     for (var bi = 0; bi < bxs.length; bi++) {
       var b = bxs[bi], ox = px - b[0], oz = pz - b[1], c = Math.cos(b[4]), s = Math.sin(b[4]);
       if (Math.abs(ox * c + oz * s) < b[2] + r && Math.abs(-ox * s + oz * c) < b[3] + r) return true;
@@ -431,47 +437,48 @@ function buildLandmark(scene, P, R, U, H, G) {
   };
   /* the ground under each corner of its footprint: a centre on dry land
      still put a lighthouse's corner in the sea */
-  var lgeo = null, bb = null, cornerY = function (px, pz, q) {
-    return H(px + (q & 1 ? bb.max.x : bb.min.x) * sz * 0.9, pz + (q & 2 ? bb.max.z : bb.min.z) * sz * 0.9);
+  var lgeo = landmarkGeo(kind, LR), bb = (lgeo.computeBoundingBox(), lgeo.boundingBox), cornerY = function (h, px, pz, q) {
+    return h(px + (q & 1 ? bb.max.x : bb.min.x) * sz * 0.9, pz + (q & 2 ? bb.max.z : bb.min.z) * sz * 0.9);
   };
-  /* nor a corner in the water, nor a footprint on a slope so steep the
-     building would be buried to the eaves on its uphill side */
-  var cornersWet = function (px, pz) {
-    if (kind === 'jetty') return false;
-    var lo = 1e9, hi = -1e9;
-    for (var q = 0; q < 4; q++) { var h = cornerY(px, pz, q); lo = Math.min(lo, h); hi = Math.max(hi, h); }
-    return (P.waterY != null && lo < P.waterY + 0.6) || hi - lo > Math.max(2.5, sz * 0.2);
+  /* How far a place falls short, in metres of slope: nought where the footprint
+     is level enough (steeper, and the building is buried to the eaves on its
+     uphill side); a corner in the water, or a buttress or hill in the way of its
+     upper half, is worse than any slope. Asked of the land itself, not the
+     mesh, so the answer is the same at every level of detail. */
+  var short = function (px, pz) {
+    var lo = 1e9, hi = -1e9, bad = 0, top = G(px, pz) + sz * 0.6;
+    if (kind !== 'jetty') {
+      for (var q = 0; q < 4; q++) { var h = cornerY(G, px, pz, q); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      if (P.waterY != null && lo < P.waterY + 0.6) bad += 500;
+      if (hi - lo > Math.max(2.5, sz * 0.2)) bad += hi - lo;
+    }
+    for (var t = 0.06; t < 0.95; t += 0.02) if (G(px * t, pz * t) > P.win.cy + (top - P.win.cy) * t) return bad + 1000;
+    return bad;
   };
-  /* nor behind a buttress or a hill: the line from the window to its upper
-     half runs clear of the ground (on the land itself, not the mesh, so the
-     answer is the same at every level of detail) */
-  var hidden = function (px, pz) {
-    var top = G(px, pz) + sz * 0.6;
-    for (var t = 0.06; t < 0.95; t += 0.02) if (G(px * t, pz * t) > P.win.cy + (top - P.win.cy) * t) return true;
-    return false;
-  };
-  var a, dist, x, z, ok = false;
-  /* (a fjord has few places level enough and in sight: keep looking, and nearer) */
-  for (var att = 0; att < 200; att++) {
+  /* The first place with nothing against it, or the best of them: whether there
+     is a landmark is part of what the place is, so once there is any dry ground
+     for it, a layout with no perfect spot must not take it away. (A fjord has
+     few places level enough and in sight: keep looking, and nearer.) */
+  var a, dist, x = 0, z = 0, best = 1e9;
+  for (var att = 0; att < 200 && best > 0; att++) {
     var lt = lims[att < 20 ? 0 : (att < 30 ? 1 : 2)];
-    a = side * R.range(lt * 0.22, lt);
-    dist = R.range(att < 60 ? near : near * 0.55, far);
-    x = Math.sin(a) * dist; z = -Math.cos(a) * dist;
-    if (!wet(x, z)) {
-      /* the shape is drawn at the first dry centre, where it always was */
-      if (!lgeo) { lgeo = landmarkGeo(kind, R); lgeo.computeBoundingBox(); bb = lgeo.boundingBox; }
-      if (!cornersWet(x, z) && !hidden(x, z)) { ok = true; break; }
+    a = side * LR.range(lt * 0.22, lt);
+    dist = LR.range(att < 60 || bigStack ? near : near * 0.55, far);
+    var tx = Math.sin(a) * dist, tz = -Math.cos(a) * dist;
+    if (!wet(tx, tz)) {
+      var sc = short(tx, tz);
+      if (sc < best) { best = sc; x = tx; z = tz; }
     }
     side = -side;
   }
-  if (!ok) { if (lgeo) lgeo.dispose(); App.landmark = null; return; }
+  if (best === 1e9) { lgeo.dispose(); App.landmark = null; return; }
   /* Level on the lowest corner of its own footprint, sunk a little (set on
      the centre it stood on air down the slope), but never more than a metre
      and a quarter under the centre: on a steep hillside the lowest corner
      buried the building to its eaves. The plinth goes down to the lowest
      corner instead, and fills the uphill side. */
   var yc = H(x, z), lo = yc;
-  for (var cq = 0; cq < 4; cq++) lo = Math.min(lo, cornerY(x, z, cq));
+  for (var cq = 0; cq < 4; cq++) lo = Math.min(lo, cornerY(H, x, z, cq));
   var y = Math.max(lo, yc - 1.25) - 0.1;
   if (kind === 'jetty' && P.waterY != null) y = P.waterY - 0.4;
   else {

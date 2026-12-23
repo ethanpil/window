@@ -7,7 +7,9 @@ uniform vec3 uSunDir, uSunCol, uSnowCol; uniform float uSnow, uShadow, uTime, uL
 /// coordinate moves per pixel and fades the pattern out as it nears that
 /// limit, which is what a mip-map would have done for a texture.
 float bandLimit(float x, float freq){ float w = fwidth(x) * freq; return 1.0 - smoothstep(0.30, 0.85, w); }
-varying vec3 vCol; varying float vRib; varying float vUp; varying float vSeed; varying vec3 vLocal; varying vec3 vNrm;
+varying vec3 vCol; varying float vRib; varying float vId;
+#define vUp vLocal.y
+ varying float vSeed; varying vec3 vLocal; varying vec3 vNrm;
 varying vec3 vWp; varying vec3 vHaze; varying float vFogF; varying vec3 vMet; varying vec3 vNl; varying vec2 vToCam;
 uniform vec4 uFac; uniform vec3 uFac2;
 #ifdef SCAN
@@ -40,7 +42,7 @@ float vn3(vec3 p){
 void main(){
   /// what is hashed from it must be the same all over a face: the varying is
   /// not, by a rounding, and lit windows broke into static
-  float seedQ = floor(vSeed * 256.0 + 0.5) / 256.0;
+  float seedQ = floor(vSeed * 256.0 + 0.5) / 256.0, idQ = floor(vId * 256.0 + 0.5);      /// (which of them it is: houses share four headings)
   vec3 Nw = normalize(vNrm); float hollow = 1.0; vec3 det = vec3(1.0);
 #ifdef SCAN
   {
@@ -62,8 +64,9 @@ void main(){
     if (uFac2.z > (part < 0.5 ? 0.5 : 1.5)) q.x = atan(dot(vMet.xz, vec2(-vToCam.y, vToCam.x)), dot(vMet.xz, vToCam) + 1e-5) * length(vMet.xz);
     vec2 qw = (uWallM.z > 0.5 ? q.yx : q) * uWallM.x, qr = q * uWallM.y;
     vec3 dw = texture2D(uWallT, qw).rgb, dr = texture2D(uRoofT, qr).rgb, nw = texture2D(uWallN, qw).rgb, nr = texture2D(uRoofN, qr).rgb;
+    /// (rib 0.04: bare steel among masonry)
     /// (what stands upright in the trim is a chimney or a rail, not roof)
-    float on = step(1e-4, mix(uWallM.x, uWallM.y, part)) * (1.0 - part * (1.0 - step(0.1, abs(nf.y))));
+    float on = step(1e-4, mix(uWallM.x, uWallM.y, part)) * (1.0 - part * (1.0 - step(0.1, abs(nf.y)))) * (1.0 - step(0.03, vRib) * step(vRib, 0.05));
     if (uWallM.z > 0.5) nw.xy = nw.yx;
     vec3 nt = mix(nw, nr, part);
     det = mix(vec3(1.0), scanCol(mix(dw, dr, part)), on);
@@ -168,7 +171,7 @@ void main(){
     float cu = u / uFac.z, cv = (v - 0.9) / 2.9;
     vec2 wc = vec2(floor(cu + 0.5), floor(cv));
     vec2 wf = vec2(fract(cu + 0.5) - 0.5, fract(cv));
-    float has = step(h3(vec3(wc, seedQ + floor(nl.x * 2.0 + nl.z * 3.0 + 7.5))), uFac.y) * step(0.0, cv) * (1.0 - onDoor * step(v, uFac2.y + 0.6));
+    float has = step(h3(vec3(wc, seedQ + (1.0 - rnd) * floor(nl.x * 2.0 + nl.z * 3.0 + 7.5))), uFac.y) * step(vRib, 0.01) * step(0.0, cv) * (1.0 - onDoor * step(v, uFac2.y + 0.6));
     float hw = 0.46 / uFac.z, ex = wu / uFac.z, ey = wv / 2.9;
     float inner = (1.0 - smoothstep(hw - ex, hw + ex, abs(wf.x))) * smoothstep(0.10 - ey, 0.10 + ey, wf.y) * (1.0 - smoothstep(0.52 - ey, 0.52 + ey, wf.y));
     float outer = (1.0 - smoothstep(hw + 0.07 / uFac.z - ex, hw + 0.07 / uFac.z + ex, abs(wf.x))) * smoothstep(0.075 - ey, 0.075 + ey, wf.y) * (1.0 - smoothstep(0.545 - ey, 0.545 + ey, wf.y));
@@ -176,8 +179,8 @@ void main(){
     /// the sky in the panes, more of it in the upper ones and at a glance; the
     /// shade of the reveal along the top and one side; glazing bars; someone in
     float glance = pow(1.0 - abs(dot(normalize(vNrm), normalize(toC))), 3.0), paneY = (wf.y - 0.10) / 0.42;
-    vec3 glass = vec3(0.006, 0.007, 0.008) + vHaze * (0.05 + 0.10 * paneY * h3(vec3(wc, seedQ + 5.0)) + 0.55 * glance);
-    glass += vec3(1.0, 0.56, 0.22) * 0.55 * uFacLit * uNight * step(h3(vec3(wc, seedQ + 9.0)), 0.62) * (0.75 + 0.25 * paneY);
+    vec3 glass = vec3(0.006, 0.007, 0.008) + vHaze * (0.05 + 0.10 * paneY * h3(vec3(wc, seedQ + idQ + 5.0)) + 0.55 * glance);
+    glass += vec3(1.0, 0.56, 0.22) * 0.55 * uFacLit * uNight * step(h3(vec3(wc, seedQ + idQ + 9.0)), 0.62) * (0.75 + 0.25 * paneY);
     glass *= 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.05 + ey, 0.52 - wf.y));
     float bars = max(1.0 - smoothstep(0.018 / uFac.z, 0.018 / uFac.z + ex, abs(wf.x)), 1.0 - smoothstep(0.008, 0.008 + ey, abs(wf.y - 0.33)));
     vec3 frameC = length(litC) * vec3(0.55, 0.54, 0.51);

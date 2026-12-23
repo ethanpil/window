@@ -557,10 +557,13 @@ solidMat(U, colour, opts)
 **Masonry.** Walls and roofs are laid with scans (`WALL_SCANS`, `builtOf`): the
 shader (`MASON`) works out each face's own across and up in metres and reads the
 wall's or the roof's scan once, colour and normal. `rib` 1 is roof or trim; a
-`rib` between 0 and ½ is one dressed stone in its own shade (an arch's ring).
+`rib` between 0.1 and ½ is one dressed stone in its own shade (an arch's ring),
+0.04 bare steel among masonry, 0.02 masonry with no window in it (a chimney).
 Upright trim (chimneys, rails) stays plain. `builtScans(P)` tells `assetsFor`
 which scans a place's landmark, bridge and houses ask for; it repeats
-`buildLandmark`'s first draws, so change the two together.
+`buildLandmark`'s first draws, so change the two together. A landmark's place is
+judged on the land, not the mesh, and the best spot is used when none is perfect:
+a failed search must never decide whether there is one.
 
 **Shapes for structures:** `pushFace` (one flat face, wound away from a point
 inside), `pushSweep` (a square member along a line, mitred at the bends),

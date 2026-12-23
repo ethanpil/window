@@ -192,7 +192,10 @@ function buildWorld(seed) {
   buildGrass(scene, P, R, U, H);
   buildFlowers(scene, P, R, U, H);
   buildProps(scene, P, R, U, H);
-  buildClutter(scene, P, R, U, H);
+  /* how many there are of these goes by the tier (or by whether motion is
+     wanted), so each draws from a stream of its own, never from R */
+  var own = function (name) { return RNG(P.base + '/build/' + name + (P.nonce ? '/' + P.nonce : '')); };
+  buildClutter(scene, P, own, U, H);
   buildCritters(scene, P, R, U, H);
   buildLandmark(scene, P, R, U, H, land);
   if (P.hasCamp && P.oasisX != null) {
@@ -223,12 +226,12 @@ function buildWorld(seed) {
   buildWaterLife(scene, P, R, U, H);
   buildRidges(scene, P, R, U);
   buildFlyers(scene, P, R, U, H);
-  buildMotes(scene, P, R, U, H);
+  buildMotes(scene, P, own('motes'), U, H);
   buildDust(scene, P, R, U, H);
   buildFalls(scene, P, R, U, H);
   buildBirds(scene, P, R, U);
   buildVisitors(scene, P, R, U, H);
-  buildPrecip(scene, P, R, U);
+  buildPrecip(scene, P, own('precip'), U);
   buildRoom(scene, P, U);
 
   shareCommon(scene);

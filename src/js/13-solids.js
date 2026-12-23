@@ -300,9 +300,9 @@ function solidMat(U, colour, opts) {
          (the surface it is painted on) as it narrows past a pixel */
       uThin: { value: opts.thin || 0 },
       /* facade (grain 4): [cladding, share of bays with a window, bay width m,
-         roof 0 tiles / 1 corrugated] and [door width m, door height m, round] */
+         roof 0 tiles / 1 corrugated] and [door width m, door height m, round (2: the roof too)] */
       uFac: { value: new THREE.Vector4(fac.kind || 0, fac.win || 0, fac.bay || 2.6, fac.roof || 0) },
-      uFac2: { value: new THREE.Vector3(fac.doorW || 0, fac.doorH || 2.1, fac.round ? 1 : 0) }
+      uFac2: { value: new THREE.Vector3(fac.doorW || 0, fac.doorH || 2.1, fac.round || 0) }
     },
     vertexShader: GLSL['solid.vert'],
     fragmentShader: GLSL['solid.frag']

@@ -68,7 +68,7 @@ varying vec3 vW; varying vec3 vN; varying float vFog;
 float snowLaid(float lieN, float fineN, float ny){
   /// a thin fall is seen first: it whitens the ground as soon as the trees;
   /// a steep bank holds it on its ledges
-  float want = uSnow * (1.0 + 0.55 * (1.0 - uSnow)) * (0.45 + 0.55 * smoothstep(0.50, 0.90, ny + (fineN - 0.5) * 0.40 + (lieN - 0.5) * 0.30));
+  float want = uSnow * (1.0 + 0.45 * (1.0 - uSnow)) * (0.45 + 0.55 * smoothstep(0.50, 0.90, ny + (fineN - 0.5) * 0.40 + (lieN - 0.5) * 0.30));
   return smoothstep(0.42, 0.62, lieN * 0.6 + fineN * 0.25 + want * 1.25 - 0.55 + 0.4 * smoothstep(0.26, 0.46, want)) * min(1.0, want * 2.2);
 }
 #ifdef SCAN
@@ -444,7 +444,7 @@ void main(){
   }
   /// the high snow: it reaches furthest down in the gullies and on the
   /// ledges, and the steep ribs between stand clear of it
-  float hiS = vW.y - uSnowLine + (c2.g - cM.g) * 90.0 + (cM.g - 0.5) * 60.0 + (0.34 - slope) * 80.0;
+  float hiS = vW.y - uSnowLine + (c2.g - cM.g) * 90.0 + (cM.g - 0.5) * 60.0 + (0.34 - slope) * 80.0 + 170.0 * smoothstep(0.1, 0.6, uSnow);      /// (in a snowy season it comes down to meet the valley's)
   c = mix(c, uHigh, smoothstep(0.0, 14.0, hiS) * (1.0 - smoothstep(0.44, 0.60, slope + (c2.g - cM.g) * 0.6)));
   /// The canyon's inner channel, on the same curve as the heightfield,
   /// drawn here rather than cut into a mesh too coarse to hold it: a

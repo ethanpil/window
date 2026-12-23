@@ -70,9 +70,9 @@ function buildFalls(scene, P, R, U, H) {
     for (q = -6; q <= 6; q++) { var qx = x0 - wz * q * 2.5, qz = z0 + wx * q * 2.5; if (H(qx, qz) < H(px, pz)) { px = qx; pz = qz; } }
     var h = H(px, pz), top = h, line = [[px, h + 1.2, pz]], easy = 0;
     for (var n = 0; n < 90 && top - h < 180; n++) {
-      var gx = H(px - 2, pz) - H(px + 2, pz), gz = H(px, pz - 2) - H(px, pz + 2), gl = Math.sqrt(gx * gx + gz * gz);
-      if (gl > 0.4) {
-        wx = wx * 0.55 + gx / gl * 0.45; wz = wz * 0.55 + gz / gl * 0.45;
+      var gx = H(px - 5, pz) - H(px + 5, pz), gz = H(px, pz - 5) - H(px, pz + 5), gl = Math.sqrt(gx * gx + gz * gz);
+      if (gl > 1) {
+        wx = wx * 0.72 + gx / gl * 0.28; wz = wz * 0.72 + gz / gl * 0.28;
         var wl = Math.sqrt(wx * wx + wz * wz) || 1; wx /= wl; wz /= wl;
       }
       px += wx * 2; pz += wz * 2;
@@ -85,12 +85,16 @@ function buildFalls(scene, P, R, U, H) {
     line.length -= Math.min(easy, line.length - 1);
     return line;
   };
-  for (var fi = 0; fi < Math.min(found.length, 80) && picks.length < P.falls; fi++) {
-    var f = found[fi], line0 = trace(f[0], f[1]), lip = line0[0], end = line0[line0.length - 1];
-    /* a real drop, seen from the window: steep over all, and clear of the others */
-    if (lip[1] - end[1] < 18 || lip[1] - end[1] < 0.8 * Math.sqrt((lip[0] - end[0]) * (lip[0] - end[0]) + (lip[2] - end[2]) * (lip[2] - end[2]))) continue;
+  /* a real drop down rock, not a slope: steeper than one in one over all, its
+     lip in sight. The tallest are the ones to have. */
+  var lines = found.slice(0, 90).map(function (f) { return trace(f[0], f[1]); }).filter(function (L) {
+    var lip = L[0], end = L[L.length - 1], fall = lip[1] - end[1], ox = lip[0] - end[0], oz = lip[2] - end[2];
+    return fall > 20 && fall > 1.15 * Math.sqrt(ox * ox + oz * oz) && Math.abs(Math.atan2(lip[0], -lip[2])) < featureHalfAngle(P);
+  }).sort(function (p, q) { return (q[0][1] - q[q.length - 1][1]) - (p[0][1] - p[p.length - 1][1]); });
+  for (var fi = 0; fi < lines.length && picks.length < P.falls; fi++) {
+    var lip = lines[fi][0];
     if (picks.some(function (p) { return Math.abs(p.line[0][0] - lip[0]) + Math.abs(p.line[0][2] - lip[2]) < 70; })) continue;
-    picks.push({ line: line0, w: FR.range(2.2, 4.8) });
+    picks.push({ line: lines[fi], w: FR.range(2.2, 4.8) });
     App._features.push(['waterfall', lip[0], lip[2]]);
   }
   if (!picks.length) return;

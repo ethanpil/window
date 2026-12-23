@@ -13,7 +13,7 @@ void main(){
   float far = smoothstep(uFar0, uFar1, dCam);
   float yN = position.y;
   /// under real snow the grass is gone; a light fall leaves short pale stubs
-  float bury = smoothstep(0.12, 0.50, uSnow);
+  float bury = smoothstep(0.10, 0.40, uSnow);
   float h = iAttr.x * (1.0 - bury * 0.94) * (1.0 - far);
   float earB = uEar * smoothstep(0.66, 0.72, yN) * (1.0 - smoothstep(0.93, 1.0, yN));
   float w = max(iAttr.y, dCam * 0.0015) * (1.0 + earB * 1.9) * (1.0 - far * far);
@@ -64,7 +64,7 @@ void main(){
   lit = mix(lit, mass, far);
   /// whitened along the whole blade, so nothing dark pokes through the snow
   vec3 snowL = uAmbCol * 1.15 + uSunCol * max(sd.y, 0.0) * 1.25 * sh;
-  lit = mix(lit, uSnowCol * (0.80 + 0.20 * yN) * snowL * 0.82, 0.96 * smoothstep(0.22, 0.55, uSnow));
+  lit = mix(lit, uSnowCol * (0.80 + 0.20 * yN) * snowL * 0.82, 0.96 * smoothstep(0.10, 0.36, uSnow));
   vec4 mv = modelViewMatrix * vec4(wp, 1.0);
   float fg = fogAmt(-mv.z, uFogDensity);
   vColor = mix(lit, hazeAt(uFogCol, normalize(wp - cameraPosition), uSunDir, uSunCol, fg), fg);

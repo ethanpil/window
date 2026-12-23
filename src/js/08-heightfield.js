@@ -155,7 +155,7 @@ function makeHeightField(P) {
       /* 1 on the clifftop, 0 out at sea */
       var lip = 0;
       if (z > c - 40) {
-        var cut = 9 * (ridged(x * 0.034 + z * 0.012, z * 0.034, s + 211, 3) - 0.62) + 2.2 * fbm2(x * 0.16, z * 0.16, s + 212, 2);
+        var cut = 9 * (ridged(x * 0.034 + z * 0.012, z * 0.034, s + 211, 2) - 0.60) + 2.2 * (1 - smoothstep(50, 130, d)) * fbm2(x * 0.16, z * 0.16, s + 212, 2);      /* (further off the mesh would draw it as teeth) */
         lip = z > c + 14 ? 1 : cliffFace(clamp((z - (c - 9 + Math.min(cut, 2))) / (9 + drop2 * 0.12), 0, 1));
       }
       var h = -drop2 * (1 - lip);
@@ -182,7 +182,10 @@ function makeHeightField(P) {
     return function (x, z) {
       var d = Math.sqrt(x * x + z * z);
       var run = runAt(x, z) / stepW;
-      var band = Math.floor(run);
+      /* a bank is as wide as the coarsest mesh can draw there: a sheer one fell
+         between the rows and came out as a line of separate mounds */
+      var near = Math.round(run), wide = clamp(0.95 * terrainCellAt(d, QUALITY[0].fan[1]) * Math.max(P.terraceGrade, 0.3) / stepW, 0.05, 0.5);
+      var band = near - 1 + smoothstep(-wide, wide, run - near);
       /* The ground mesh warps from about a metre across at the window to tens
          of metres at its edge, and passes the width of one tread at around
          sixty-five metres out. Past that the staircase falls between the grid

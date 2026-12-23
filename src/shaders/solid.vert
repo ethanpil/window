@@ -1,7 +1,7 @@
 attribute vec3 iPos; attribute vec4 iAttr; attribute float rib;
 uniform float uTime, uFogDensity, uShadow, uSpin, uAoH, uLift;
 uniform vec3 uSunDir, uSunCol, uAmbCol, uBody, uFogCol;
-varying vec3 vCol; varying float vRib; varying float vUp; varying float vSeed; varying vec3 vLocal; varying vec3 vNrm;
+varying vec3 vCol; varying float vRib; varying float vId; varying float vSeed; varying vec3 vLocal; varying vec3 vNrm;
 varying vec3 vWp; varying vec3 vHaze; varying float vFogF; varying vec3 vMet; varying vec3 vNl; varying vec2 vToCam;
 #include "common.glsl"
 void main(){
@@ -33,7 +33,7 @@ void main(){
   /// big wall or roof is not lit from its corners
   vCol = uBody * hemi(n, uAmbCol * 1.1) * ao * mix(1.0, bk.y, 0.6 * (1.0 - uLift));
   vCol *= 1.0 - 0.25 * uWet;
-  vRib = rib; vUp = position.y; vSeed = iAttr.y; vLocal = position; vNrm = n; vWp = wp; vMet = lp; vNl = nl;
+  vRib = rib; vId = fract(iPos.x * 0.1371 + iPos.z * 0.2913); vSeed = iAttr.y; vLocal = position; vNrm = n; vWp = wp; vMet = lp; vNl = nl;
   /// which way the camera lies in the object's own frame: a round wall
   /// measures its courses round from there, so the seam where the angle
   /// wraps is on the far side

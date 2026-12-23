@@ -234,13 +234,13 @@ function makeClutterTexture(kind, P, R) {
   return tex(c, false);
 }
 
-function buildClutter(scene, P, R, U, H) {
+function buildClutter(scene, P, own, U, H) {
   if ((P.terrainKind || P.biome.terrain) === 'salt') return;
   var kinds = ['stones', 'tufts'];
   if (P.leafFall || P.seasonKey === 'autumn') kinds.push('litter');
   var perKind = Math.round(520 * Q().propMul);
   for (var ki = 0; ki < kinds.length; ki++) {
-    var kind = kinds[ki];
+    var kind = kinds[ki], R = own('clutter/' + kind);
     var quad = new THREE.PlaneGeometry(1, 1);
     quad.rotateX(-Math.PI / 2);                 /* lying flat on the ground */
     var geo = new THREE.InstancedBufferGeometry();

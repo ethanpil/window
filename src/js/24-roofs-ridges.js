@@ -37,6 +37,13 @@ function buildRoofs(scene, P, R, U, items) {
   pushCyl(E, 0, 0.44, 0, 0.05, 0.035, 0.28, 10); pushCyl(E, 0, 0.72, 0, 0.018, 0.006, 0.28, 6);
   var spireG = finishGeo(E);
 
+  /* further off than FAR metres the same things in a few faces each */
+  var FAR = 170, Bf = { pos: [], nor: [], idx: [], rib: [] }, Cf = { pos: [], nor: [], idx: [], rib: [] };
+  pushCyl(Bf, 0, 0, 0, 0.5, 0.47, 1.0, 10); pushCone(Bf, 0, 0.99, 0, 0.55, 0.30, 10);
+  for (l = 0; l < 4; l++) pushBox(Bf, Math.cos(l * 1.5708 + 0.785) * 0.39, -0.58, Math.sin(l * 1.5708 + 0.785) * 0.39, 0.035, 0.53, 0.035, 0);
+  pushBox(Cf, 0, 0.45, 0, 0.48, 0.45, 0.48, 0); pushBox(Cf, 0, 0.91, 0, 0.50, 0.02, 0.50, 0);
+  for (l = 0; l < Cf.rib.length; l++) Cf.rib[l] = 0;
+  var tankF = finishGeo(Bf), hutF = finishGeo(Cf);
   var tanks = [], huts = [], masts = [], spires = [];
   for (var i = 0; i < items.length; i++) {
     var it = items[i];
@@ -77,8 +84,10 @@ function buildRoofs(scene, P, R, U, items) {
   var mt = solidMat(U, '#8a7a62', { rib: 0, grain: 1, spines: 0, barkN: 20, barkPlate: 6 });
   var mh = solidMat(U, '#8b8c8a', { rib: 0, grain: 0, spines: 0, body2: '#4a4c4d', twoTone: 1 });
   var mm = solidMat(U, '#6f7276', { rib: 0, grain: 0, spines: 0 });
-  if (tanks.length) instanceSolid(scene, tank, tanks, mt);
-  if (huts.length) instanceSolid(scene, hut, huts, mh);
+  var isNear = function (t) { return t[0] * t[0] + t[2] * t[2] < FAR * FAR; }, isFar = function (t) { return !isNear(t); };
+  [[tank, tanks.filter(isNear), mt], [tankF, tanks.filter(isFar), mt], [hut, huts.filter(isNear), mh], [hutF, huts.filter(isFar), mh]].forEach(function (g) {
+    if (g[1].length) instanceSolid(scene, g[0], g[1], g[2]); else g[0].dispose();
+  });
   if (masts.length) instanceSolid(scene, mast, masts, mm);
   if (spires.length) instanceSolid(scene, spireG, spires, solidMat(U, '#8d9296', { rib: 0, grain: 0, spines: 0, aoH: 0 }));
 }

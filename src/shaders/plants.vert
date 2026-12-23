@@ -12,7 +12,7 @@ void main(){
   float size = iAttr.x;
 #ifdef NEAR
   float dCam = length(iPos - cameraPosition), gone = smoothstep(uFar.x, uFar.y, dCam);
-  size *= (1.0 - gone) * (1.0 - uBury * smoothstep(0.12, 0.55, uSnow));
+  size *= (1.0 - gone) * (1.0 - uBury * smoothstep(0.10, 0.42, uSnow));
 #endif
   float wide = abs(iAttr.y), flip = sign(iAttr.y), ph = iAttr.z;
   vec3 toCam = normalize(vec3(uCamPos.x - iPos.x, 0.0, uCamPos.z - iPos.z));

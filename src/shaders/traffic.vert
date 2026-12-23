@@ -36,7 +36,7 @@ void main(){
   else if (part > 2.5) base = vec3(0.012);
   /// under the sills little light gets in
   float low = mix(0.45, 1.0, smoothstep(0.05, 0.42, q.y));
-  base = mix(base, vec3(0.78, 0.82, 0.88), uSnow * 0.8 * smoothstep(0.6, 0.95, n.y) * step(part, 2.5) * step(iLane.z, 0.1));
+  base = mix(base, vec3(0.78, 0.82, 0.88), uSnow * 0.8 * smoothstep(0.6, 0.95, n.y) * max(step(part, 2.5), step(5.5, part)) * step(iLane.z, 0.1));
   vCol = base * (hemi(n, uAmbCol * 1.1) * low + uSunCol * diff * 1.05 * sh);
   if (part > 3.5 && part < 4.5) vCol = vec3(0.004) * (1.0 + uAmbCol);
   /// what the paint and the glass mirror: the sky above, the road below, the
