@@ -101,7 +101,8 @@ var MIME = { webp: 'image/webp', jpg: 'image/jpeg', bin: 'application/octet-stre
 
 /* Serve one html file (default index.html), and the files in assets/, on 127.0.0.1. With expose, the
    served copy has `var App = {};` rewritten so tests can reach window.__App;
-   transform(html) may rewrite the page further. Resolves to { port, url(query), close() }. */
+   transform(html) may rewrite the page further.
+   noAssets answers 404 for the files, slowAssets keeps each back that many ms. Resolves to { port, url(query), close() }. */
 function serve(opts) {
   opts = opts || {};
   var file = opts.file || INDEX;
@@ -116,7 +117,8 @@ function serve(opts) {
     if (p === '/' || p === '/index.html') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(html); }
     else if (/^\/assets\/[a-z0-9-]+\/[a-z0-9-]+\.[a-z0-9]+$/.test(p) && !opts.noAssets && fs.existsSync(path.join(ROOT, p))) {
       res.writeHead(200, { 'Content-Type': MIME[p.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'max-age=3600' });
-      fs.createReadStream(path.join(ROOT, p)).pipe(res);
+      var send = function () { fs.createReadStream(path.join(ROOT, p)).pipe(res); };
+      if (opts.slowAssets) setTimeout(send, opts.slowAssets); else send();
     }
     else if (p === '/favicon.ico') { res.writeHead(204); res.end(); }
     else { res.writeHead(404); res.end(); }

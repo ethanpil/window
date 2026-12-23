@@ -322,6 +322,22 @@ function start() {
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) App.clock.getDelta();
   });
+  switching = true;
+  /* first frame, then lift the curtain */
+  var open = function () {
+    wireUp();
+    loop();
+    requestAnimationFrame(landed);
+  };
+  bring(readSeedFromUrl() || randomSeed(), 12000, renderFrame).then(open, function (e) {
+    /* a place that would not build: let the reader ask for another */
+    if (App.P) open(); else { document.getElementById('curtain').classList.add('gone'); switching = false; }
+    throw e;
+  });
+}
+
+/* the controls read the place they act on, so they are joined up once there is one */
+function wireUp() {
   bindUI();
   document.getElementById('hud').classList.toggle('notools', !App.showTools);
   document.getElementById('bTools').setAttribute('aria-expanded', App.showTools ? 'true' : 'false');
@@ -336,17 +352,6 @@ function start() {
     window.addEventListener('pointerdown', arm);
     window.addEventListener('keydown', arm);
   }
-
-  switching = true;
-  bring(readSeedFromUrl() || randomSeed(), 12000, function () {
-    /* first frame, then lift the curtain */
-    renderFrame();
-    requestAnimationFrame(function () {
-      document.getElementById('curtain').classList.add('gone');
-      switching = false;
-    });
-    loop();
-  });
 }
 
 /* Fetch what a place is made of, then build it. The keys come from a trial

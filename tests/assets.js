@@ -1,0 +1,68 @@
+/* The files in assets/ may be missing, late, or still on their way when the
+   reader acts. In each case a place must come up, and the last choice made
+   must be the place that is shown.
+
+     node assets.js */
+'use strict';
+var lib = require('./lib');
+lib.parse('node assets.js', [], []);
+
+var NOISE = /GPU stall|GroupMarkerNotSet|Automatic fallback|Failed to load resource/;
+var LIMIT = 90000;
+
+function gone() { return document.getElementById('curtain').classList.contains('gone'); }
+/* the place is up, and settled: nothing under way, nothing waiting */
+function isUp(want) { return window.__App.P && document.getElementById('curtain').classList.contains('gone') && !window.__App.waiting && window.__App.P.base === want; }
+
+var CASES = {
+  'no files: the drawn version comes up': {
+    serve: { noAssets: true },
+    run: async function (page) {
+      await page.waitForFunction(gone, null, { timeout: LIMIT });
+      return (await page.evaluate(function () { return window.__App.photo; })) === null || 'a photograph is in use with no files';
+    }
+  },
+  'files: the photographed sky is used': {
+    serve: {},
+    run: async function (page) {
+      await page.waitForFunction(gone, null, { timeout: LIMIT });
+      return (await page.evaluate(function () { return !!window.__App.photo; })) || 'the photograph was not used';
+    }
+  },
+  'slow files: keys and choices while loading are safe, and a pasted seed is kept': {
+    serve: { slowAssets: 2500 },
+    run: async function (page) {
+      for (var k of ['c', 'r', 'Escape']) await page.keyboard.press(k);
+      await page.waitForFunction(gone, null, { timeout: LIMIT });
+      await page.evaluate(function () {
+        document.getElementById('bNew').click();
+        document.getElementById('bPaste').click();
+        document.getElementById('pasteIn').value = '1234abcd';
+        document.getElementById('pasteGo').click();
+      });
+      await page.waitForFunction(isUp, '1234abcd', { timeout: LIMIT });
+      return true;
+    }
+  }
+};
+
+(async function () {
+  var browser = await lib.launch(), bad = 0;
+  await Promise.all(Object.keys(CASES).map(async function (name) {
+    var c = CASES[name], srv = await lib.serve(Object.assign({ expose: true }, c.serve)), errs = [], got;
+    var page = await browser.newPage({ viewport: { width: 480, height: 320 } });
+    page.on('pageerror', function (e) { errs.push(e.message); });
+    page.on('console', function (m) { if (/error|warning/.test(m.type()) && !NOISE.test(m.text())) errs.push(m.text().slice(0, 300)); });
+    try {
+      await page.goto(srv.url('?seed=' + encodeURIComponent('8badf00d@b=desert,t=golden,w=fair')), { waitUntil: 'domcontentloaded' });
+      got = await c.run(page);
+    } catch (e) { got = e.message.split('\n')[0]; }
+    if (got === true && errs.length) got = errs.join(' | ');
+    if (got !== true) bad++;
+    console.log((got === true ? 'ok   ' : 'FAIL ') + name + (got === true ? '' : ': ' + got));
+    await page.close(); srv.close();
+  }));
+  await browser.close();
+  console.log('assets: ' + (Object.keys(CASES).length - bad) + '/' + Object.keys(CASES).length + ' good');
+  process.exit(bad ? 1 : 0);
+})();

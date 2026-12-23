@@ -130,13 +130,12 @@ function decodeScene(code) {
 function isSceneCode(str) { return /^[0-9a-f]{16,}-[0-9a-f]{8}$/i.test(String(str).trim()); }
 function applyScene(code) {
   var d = decodeScene(code);
-  if (!d) return false;
+  if (!d || switching) return false;
   App.qAuto = d.qAuto; App.qTier = d.qTier; App.qChanges = d.qAuto ? 0 : 99;
   App.clearPanes = d.panes;
   App.pendingT = d.t;
   Prefs.set('panes', d.panes);
-  go(d.seed);
-  return true;
+  return go(d.seed);
 }
 
 function buildParams(seedStr, nonce) {
@@ -723,7 +722,6 @@ function buildParams(seedStr, nonce) {
      gravel behind its wall least of all, a marsh bank most */
   P.clearD = clearKind ? clearD * [0, 0.75, 0.6, 0.8, 2.0][clearKind] : 0;
   P.clearWall = clearKind === 2 ? clearWall : 0;
-  P.sky = pickSky(P, P.timeA);
   return P;
 }
 

@@ -19,6 +19,11 @@ function skyKey(name) {
   var big = App.qTier > 0 && Math.max(window.innerWidth, window.innerHeight) * Math.min(window.devicePixelRatio || 1, Q().pixel) > 1000;
   return 'sky/' + name + (big ? '' : '-s') + '.webp';
 }
+/* or in the other size, if that is the one that came (the window was resized meanwhile) */
+function skyHere(name) {
+  var k = skyKey(name), other = /-s\.webp$/.test(k) ? k.replace('-s.webp', '.webp') : k.replace('.webp', '-s.webp');
+  return Assets.data(k) || !Assets.data(other) ? k : other;
+}
 /* A grey sky was photographed at one hour and serves them all: how bright it
    is by the hour, and the colour of the light in it. */
 var GREY_HOUR = {
@@ -28,7 +33,7 @@ var GREY_HOUR = {
 /* Set the world's sky to the photograph, if it is here: the numbers the light
    is worked out from (updateWeather), and the horizon it fades to. */
 function usePhoto(P, name, time) {
-  var e = name && MANIFEST.sky[name], t = e && Assets.tex(skyKey(name), { mirror: true });
+  var e = name && MANIFEST.sky[name], t = e && Assets.tex(skyHere(name), { mirror: true });
   if (!t) return null;
   var grey = /^(grey|mist)/.test(name) || e.times.indexOf(time) < 0;
   var h = grey ? GREY_HOUR[time] : [1, 1, 1, 1];
@@ -88,7 +93,7 @@ function buildSky(scene, P, R, U) {
     })() }
   };
   App.skyU = uni;
-  var ph = App.photo = usePhoto(P, P.sky, P.timeA);
+  var ph = App.photo = usePhoto(P, pickSky(P, hourNow(P)), hourNow(P));
   App.photoWant = null;
   if (ph) {
     uni.uSkyPhoto.value = ph.tex; uni.uHorLut.value = ph.lut;

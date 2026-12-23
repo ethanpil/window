@@ -73,12 +73,19 @@ var Assets = {
     e.tex = t;
     return t;
   },
-  /* keep the pictures of the last few worlds, not of a whole evening's */
+  /* what a picture costs once it is a texture, bytes: four a pixel, mip-maps, and the picture itself */
+  size: function (e) { return e.data && e.data.naturalWidth ? e.data.naturalWidth * e.data.naturalHeight * 6.5 : (e.data ? e.data.byteLength : 0); },
+  /* Keep the pictures of the last few worlds, not of a whole evening's. This
+     runs before the new world is built, so the one still up is spared too. */
   trim: function (keep) {
     var A = Assets, old = Object.keys(A.img).filter(function (k) { return A.img[k].state === 'ok' && keep.indexOf(k) < 0; });
     old.sort(function (a, b) { return A.img[a].at - A.img[b].at; });
-    while (old.length > 40) {
+    var held = old.reduce(function (n, k) { return n + A.size(A.img[k]); }, 0);
+    var room = App.P ? assetsFor(App.P) : [], most = Math.min(window.innerWidth, window.innerHeight) < 600 ? 40e6 : 110e6;
+    while (held > most && old.length) {
       var k = old.shift();
+      held -= A.size(A.img[k]);
+      if (room.indexOf(k) >= 0) continue;
       if (A.img[k].tex) A.img[k].tex.dispose();
       delete A.img[k];
     }
@@ -87,7 +94,7 @@ var Assets = {
 
 /* the files a place will ask for at this detail tier */
 function assetsFor(P) {
-  var want = [];
-  if (P.sky) want.push(skyKey(P.sky));
+  var want = [], sky = pickSky(P, hourNow(P));
+  if (sky) want.push(skyKey(sky));
   return want;
 }

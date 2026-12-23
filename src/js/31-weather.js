@@ -27,15 +27,26 @@ function sunlight(out, el) {
 var SUN_TOP = { night: 40, dawn: 12, morning: 45, midday: 80, afternoon: 56, golden: 20, dusk: 7 };
 var MOONLIGHT = [0.50, 0.66, 1.0];
 
+/* the viewer's own hour: how high their sun stands, degrees, and what we call it */
+function liveHour() {
+  var now = new Date(), hr = now.getHours() + now.getMinutes() / 60, rising = hr < 12;
+  var deg = 62 * Math.sin((hr - 6) / 12 * Math.PI);
+  return { deg: deg, key: deg < -8 ? 'night' : (deg < 4 ? (rising ? 'dawn' : 'dusk')
+    : (deg < 16 ? (rising ? 'dawn' : 'golden')
+    : (deg < 38 ? (rising ? 'morning' : 'afternoon') : 'midday'))) };
+}
+function hourNow(P) { return App.liveClock ? liveHour().key : P.timeA; }
 /* On the viewer's own clock the hour moves on, and the photograph with it. */
 function followSky(time) {
   var P = App.P;
-  if (time === App.photo.time || App.photoWant === time) return;
+  if (time === App.photo.time) { App.photoWant = null; return; }
+  if (App.photoWant === time) return;
   App.photoWant = time;
   var name = pickSky(P, time);
   Assets.load(skyKey(name)).then(function () {
-    var ph = App.P === P && App.photoWant === time && usePhoto(P, name, time), S = App.skyU;
-    if (!ph) return;
+    if (App.P !== P || App.photoWant !== time) return;
+    var ph = usePhoto(P, name, time), S = App.skyU;
+    if (!ph) { setTimeout(function () { if (App.photoWant === time) App.photoWant = null; }, 30000); return; }   /* ask again later */
     App.photo.lut.dispose();
     App.photo = ph;
     S.uSkyPhoto.value = ph.tex; S.uHorLut.value = ph.lut; S.uStars.value = ph.stars ? 1 : 0;
@@ -63,17 +74,11 @@ function updateWeather(t) {
 
   /* a live clock overrides the seeded hour with the viewer's own */
   if (App.liveClock) {
-    var now = new Date();
-    var hr = now.getHours() + now.getMinutes() / 60;
-    elev = (62 * Math.sin((hr - 6) / 12 * Math.PI)) * Math.PI / 180;
-    var deg = elev * 180 / Math.PI;
-    var rising = hr < 12;
-    var key = deg < -8 ? 'night' : (deg < 4 ? (rising ? 'dawn' : 'dusk')
-      : (deg < 16 ? (rising ? 'dawn' : 'golden')
-      : (deg < 38 ? (rising ? 'morning' : 'afternoon') : 'midday')));
-    A = B = TIMES[key];
+    var live = liveHour();
+    elev = live.deg * Math.PI / 180;
+    A = B = TIMES[live.key];
     k = 0;
-    App.liveLabel = key;
+    App.liveLabel = live.key;
   } else App.liveLabel = null;
 
   var night = clamp((-elev * 180 / Math.PI - 1) / 9, 0, 1);
@@ -91,7 +96,7 @@ function updateWeather(t) {
   /* Under a photographed sky the sun stands where the photograph has it: its
      glare is in the picture. A grey sky has none, and keeps the hour's. */
   var ph = App.photo;
-  if (ph) followSky(App.liveClock ? App.liveLabel : P.timeA);
+  if (ph) followSky(hourNow(P));
   if (ph) {
     night = ph.night ? 1 : 0;
     var pel = ph.stars ? clamp(ph.e.el, 6, 40) : (ph.night ? 24 : (ph.grey ? Math.max(ph.e.el * 0.4 + A.elev * 0.6, 2) : Math.min(ph.e.el, SUN_TOP[ph.time])));

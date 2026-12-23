@@ -178,6 +178,14 @@ function canHDR() {
     var r = App.renderer;
     var gl = r.getContext();
     App._hdr = !!(r.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget && gl.getExtension('EXT_color_buffer_float'));
+    /* how many samples a pixel this format can take here (the general limit,
+       which is what three asks for, may be higher) */
+    if (App._hdr) {
+      var can = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES), n = 0;
+      for (var i = 0; can && i < can.length; i++) if (can[i] <= 4) n = Math.max(n, can[i]);
+      App._msaa = n;
+      if (!n) App._hdr = false;
+    }
     /* r128 won't pair a three-channel float target with the RGB transfer
        format that kind of texture insists on, so the pair is put right here */
     var tex2D = gl.texImage2D;
@@ -219,7 +227,7 @@ function setupPost() {
     cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
     sceneQ: new THREE.Scene()
   };
-  P.scene.samples = Q().msaa || 4;
+  P.scene.samples = App._msaa;
   P.scene.texture.internalFormat = 'R11F_G11F_B10F';
   for (var i = 0, mw = w >> 1, mh = h >> 1; i < 6 && mw > 7 && mh > 7; i++) {
     if (i) {

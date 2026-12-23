@@ -10,7 +10,12 @@ void main(){
   float dim = 1.0 - smoothstep(0.20, 1.10, dot(uSunCol, vec3(0.30, 0.59, 0.11)));
   float on = iMode.x < 0.5 ? max(uNight, dim * 0.5) : (0.25 + 0.75 * uNight) * (0.3 + 0.7 * step(0.75, fract(uTime / 2.0 + iMode.y)));
   vec4 mv = modelViewMatrix * vec4(iPos, 1.0);
-  vC = iGlow.yzw * iGlow.yzw * on * 4.0 * clamp(iGlow.x * iGlow.x / (s * s), 0.18, 1.0) * (1.0 - fogAmt(-mv.z, uFogDensity) * 0.85);
+#ifdef HDR
+  vec3 lamp = iGlow.yzw * iGlow.yzw * 4.0;
+#else
+  vec3 lamp = iGlow.yzw;
+#endif
+  vC = lamp * on * clamp(iGlow.x * iGlow.x / (s * s), 0.18, 1.0) * (1.0 - fogAmt(-mv.z, uFogDensity) * 0.85);
   vec3 p = iPos + (right * position.x + up * position.y) * s;
   vUv = uv;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);

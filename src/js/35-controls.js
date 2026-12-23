@@ -45,7 +45,7 @@ function transition(build, delay, seed) {
   switching = true;
   var curtain = document.getElementById('curtain');
   curtain.classList.remove('gone');
-  var lift = function () { requestAnimationFrame(function () { curtain.classList.add('gone'); switching = false; prefetch(); }); };
+  var lift = function () { requestAnimationFrame(landed); };
   var fail = function (e) { switching = false; curtain.classList.add('gone'); throw e; };
   /* what the next place needs is fetched while the curtain falls */
   if (seed != null) Assets.ready(assetsFor(buildParams(seed)), 9000);
@@ -56,6 +56,17 @@ function transition(build, delay, seed) {
   }, delay || 440);
   return true;
 }
+/* the new place is up */
+function landed() {
+  document.getElementById('curtain').classList.add('gone');
+  switching = false;
+  var next = App.waiting;
+  App.waiting = null;
+  if (next) next(); else prefetch();
+}
+/* A choice made while a place is still arriving is kept, and made once it is
+   here (the last one, if there were several). */
+function whenFree(fn) { if (switching) App.waiting = fn; else fn(); }
 function go(seed) {
   if (!parseSeed(seed).valid) return false;
   return transition(null, 0, seed);
@@ -177,12 +188,7 @@ function bindUI() {
     var valid = isSceneCode(v) || parseSeed(v).valid;
     if (!valid) { pasteMsg.textContent = 'That is not an Ingredients-Seed or a seed. A seed is up to eight hex characters.'; return; }
     closePaste();
-    /* a build may already be under way; if so, try again once it has landed */
-    var attempt = function (n) {
-      var ok = isSceneCode(v) ? applyScene(v) : go(v);
-      if (!ok && n > 0) setTimeout(function () { attempt(n - 1); }, 600);
-    };
-    attempt(4);
+    whenFree(function () { if (isSceneCode(v)) applyScene(v); else go(v); });
   };
   document.getElementById('bPaste').addEventListener('click', openPaste);
   document.getElementById('pasteGo').addEventListener('click', submitPaste);
@@ -215,9 +221,12 @@ function bindUI() {
     }
     sel.innerHTML = html;
     sel.addEventListener('change', function () {
-      App.locks[key] = sel.value || null;
-      var cur = parseSeed(App.P.seed);
-      go(seedString(cur.base, cur.nonce, App.locks));
+      var v = sel.value || null;
+      whenFree(function () {
+        App.locks[key] = v;
+        var cur = parseSeed(App.P.seed);
+        go(seedString(cur.base, cur.nonce, App.locks));
+      });
     });
     return sel;
   };
@@ -253,9 +262,12 @@ function bindUI() {
     if (e.key === 'Escape' && !document.getElementById('pick').hidden) setPickOpen(false);
   });
   document.getElementById('selNight').addEventListener('change', function () {
-    App.locks.night = this.value === 'off' ? 'off' : null;
-    var c1 = parseSeed(App.P.seed);
-    go(seedString(c1.base, c1.nonce, App.locks));
+    var v = this.value === 'off' ? 'off' : null;
+    whenFree(function () {
+      App.locks.night = v;
+      var c1 = parseSeed(App.P.seed);
+      go(seedString(c1.base, c1.nonce, App.locks));
+    });
   });
   document.getElementById('selClock').addEventListener('change', function () {
     App.liveClock = this.value === 'live';
@@ -271,10 +283,12 @@ function bindUI() {
   });
 
   document.getElementById('bClear').addEventListener('click', function () {
-    for (var key in App.locks) App.locks[key] = null;
-    syncPicks();
-    var cur0 = parseSeed(App.P.seed);
-    go(seedString(cur0.base, cur0.nonce, App.locks));
+    whenFree(function () {
+      for (var key in App.locks) App.locks[key] = null;
+      syncPicks();
+      var cur0 = parseSeed(App.P.seed);
+      go(seedString(cur0.base, cur0.nonce, App.locks));
+    });
   });
 
   document.getElementById('bShuffle').addEventListener('click', function () {
@@ -293,7 +307,7 @@ function bindUI() {
     } else {
       Prefs.set('qAuto', false);
       Prefs.set('qTier', next - 1);
-      setTier(next - 1, false);
+      whenFree(function () { setTier(next - 1, false); });
     }
   });
 

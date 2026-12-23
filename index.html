@@ -325,7 +325,7 @@ var GLSL = (function (src) {
   "flyers.frag": "#include \"tone.glsl\"\nuniform sampler2D uMap; uniform float uGlow;\nvarying vec2 vUv; varying float vFog; varying vec3 vTint; varying float vA; varying vec3 vHaze;\nvoid main(){\n  vec4 t = texture2D(uMap, vUv);\n  float a = t.a * vA * (1.0 - vFog);\n  if (a \u003c 0.02) discard;\n  vec3 col = uGlow > 0.5 ? lin(t.rgb) * vTint * 2.5 : mix(lin(t.rgb) * vTint, vHaze, vFog);\n  gl_FragColor = vec4(tone(col), a);\n}",
   "flyers.vert": "attribute vec3 iPos; attribute vec4 iAttr; attribute vec4 iPath;\nuniform float uTime, uFogDensity, uFlap, uWob, uGlow, uWind;\nuniform vec2 uWindDir; uniform vec3 uCamPos, uSunDir, uSunCol, uAmbCol, uFogCol;\nvarying vec2 vUv; varying float vFog; varying vec3 vTint; varying float vA; varying vec3 vHaze;\n#include \"common.glsl\"\nvoid main(){\n  float t = uTime * iAttr.z + iAttr.y;\n  vec3 wp = iPos;\n  wp.x += sin(t) * iPath.x + sin(t * 0.41 + iPath.y) * iPath.x * 0.7;\n  wp.z += cos(t * 0.83 + iPath.w) * iPath.x + cos(t * 0.37) * iPath.x * 0.6;\n  wp.y += sin(t * 1.7 + iPath.y) * iPath.z * 0.22 * uWob + sin(t * 0.6) * iPath.z * 0.30;\n  wp.xz += uWindDir * uWind * 0.12;\n  wp.z = min(wp.z, -1.6);\n  float size = iAttr.x * iAttr.w;\n  float flap = uFlap > 0.5 ? 0.55 + 0.45 * abs(sin(uTime * uFlap + iAttr.y)) : 1.0;\n  vec3 toCam = normalize(uCamPos - wp);\n  vec3 right = normalize(cross(vec3(0.0,1.0,0.0), toCam));\n  vec3 up = normalize(cross(toCam, right));\n  float lean = cos(t) * 0.5;\n  float lc = cos(lean), ls = sin(lean);\n  vec2 q = vec2(position.x * lc - position.y * ls, position.x * ls + position.y * lc);\n  vec3 p = wp + right * q.x * size * flap + up * q.y * size;\n  vA = 1.0;\n  if (uGlow > 0.5) {\n    float ph = fract(uTime * 0.28 + iAttr.y * 0.16);\n    vA = pow(max(sin(ph * 3.14159), 0.0), 6.0);\n  }\n  vTint = uGlow > 0.5 ? vec3(1.0) : (uAmbCol * 1.15 + uSunCol * 0.9 * max(uSunDir.y, 0.0));\n  vUv = uv;\n  vec4 mv = modelViewMatrix * vec4(p, 1.0);\n  vFog = fogAmtH(-mv.z, uFogDensity, p.y);\n  vHaze = hazeAt(uFogCol, normalize(p - cameraPosition), uSunDir, uSunCol, vFog);\n  gl_Position = projectionMatrix * mv;\n}",
   "glows.frag": "varying vec2 vUv; varying vec3 vC;\nvoid main(){\n  float r = length(vUv - 0.5) * 2.0;\n  float k = exp(-r * r * 5.0) * (1.0 - smoothstep(0.8, 1.0, r));\n  gl_FragColor = vec4(vC * k, 1.0);\n}",
-  "glows.vert": "attribute vec3 iPos; attribute vec4 iGlow; attribute vec2 iMode;\nuniform vec3 uCamPos, uSunCol; uniform float uTime, uNight, uFogDensity;\nvarying vec2 vUv; varying vec3 vC;\n#include \"common.glsl\"\nvoid main(){\n  vec3 toCam = uCamPos - iPos; float d = length(toCam); toCam /= d;\n  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));\n  vec3 up = cross(toCam, right);\n  float s = max(iGlow.x, d * 0.0042);\n  float dim = 1.0 - smoothstep(0.20, 1.10, dot(uSunCol, vec3(0.30, 0.59, 0.11)));\n  float on = iMode.x \u003c 0.5 ? max(uNight, dim * 0.5) : (0.25 + 0.75 * uNight) * (0.3 + 0.7 * step(0.75, fract(uTime / 2.0 + iMode.y)));\n  vec4 mv = modelViewMatrix * vec4(iPos, 1.0);\n  vC = iGlow.yzw * iGlow.yzw * on * 4.0 * clamp(iGlow.x * iGlow.x / (s * s), 0.18, 1.0) * (1.0 - fogAmt(-mv.z, uFogDensity) * 0.85);\n  vec3 p = iPos + (right * position.x + up * position.y) * s;\n  vUv = uv;\n  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);\n  if (on \u003c 0.002) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n}",
+  "glows.vert": "attribute vec3 iPos; attribute vec4 iGlow; attribute vec2 iMode;\nuniform vec3 uCamPos, uSunCol; uniform float uTime, uNight, uFogDensity;\nvarying vec2 vUv; varying vec3 vC;\n#include \"common.glsl\"\nvoid main(){\n  vec3 toCam = uCamPos - iPos; float d = length(toCam); toCam /= d;\n  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toCam));\n  vec3 up = cross(toCam, right);\n  float s = max(iGlow.x, d * 0.0042);\n  float dim = 1.0 - smoothstep(0.20, 1.10, dot(uSunCol, vec3(0.30, 0.59, 0.11)));\n  float on = iMode.x \u003c 0.5 ? max(uNight, dim * 0.5) : (0.25 + 0.75 * uNight) * (0.3 + 0.7 * step(0.75, fract(uTime / 2.0 + iMode.y)));\n  vec4 mv = modelViewMatrix * vec4(iPos, 1.0);\n#ifdef HDR\n  vec3 lamp = iGlow.yzw * iGlow.yzw * 4.0;\n#else\n  vec3 lamp = iGlow.yzw;\n#endif\n  vC = lamp * on * clamp(iGlow.x * iGlow.x / (s * s), 0.18, 1.0) * (1.0 - fogAmt(-mv.z, uFogDensity) * 0.85);\n  vec3 p = iPos + (right * position.x + up * position.y) * s;\n  vUv = uv;\n  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);\n  if (on \u003c 0.002) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n}",
   "grass.frag": "#include \"tone.glsl\"\nvarying vec3 vColor;\nvoid main(){ gl_FragColor = vec4(tone(vColor), 1.0); }",
   "grass.vert": "attribute vec3 iPos; attribute vec4 iAttr; attribute vec3 iAttr2;\nuniform float uTime, uWind, uGust, uFogDensity, uShadow, uSnow, uFar0, uFar1, uTopY, uTopK, uEar;\nuniform vec2 uWindDir;\nuniform vec3 uSunDir, uSunCol, uAmbCol, uFogCol, uBase, uTip, uDry, uSnowCol, uTop;\nvarying vec3 vColor;\n#include \"common.glsl\"\nvoid main(){\n  float dCam = length(iPos - cameraPosition);\n  float far = smoothstep(uFar0, uFar1, dCam);\n  float yN = position.y;\n  float bury = smoothstep(0.12, 0.50, uSnow);\n  float h = iAttr.x * (1.0 - bury * 0.94) * (1.0 - far);\n  float earB = uEar * smoothstep(0.66, 0.72, yN) * (1.0 - smoothstep(0.93, 1.0, yN));\n  float w = max(iAttr.y, dCam * 0.0015) * (1.0 + earB * 1.9) * (1.0 - far * far);\n  float rot = iAttr.z;\n  float c = cos(rot), s = sin(rot);\n  vec3 lp = vec3(position.x * w, yN * h, 0.0);\n  lp.z += iAttr2.y * 0.20 * h * yN * yN;\n  float wave = gustWave(iPos.xz, uWindDir, uTime, 0.22, 1.55, iAttr2.x * 0.6);\n  float wave2 = gustWave(iPos.xz, uWindDir, uTime, 0.061, 0.62, 2.1);\n  float flut = sin(uTime * 2.7 + iAttr2.x) * 0.30 + sin(uTime * 1.25 + iAttr2.x * 1.7) * 0.22;\n  float drive = uWind * (0.46 + 0.95 * uGust) * iAttr2.y;\n  float gust = max(0.55 + 0.40 * wave + 0.30 * wave2, 0.0);\n  float shape = max(gust + flut, 0.0);\n  float bf = drive * shape * 0.45;\n  bf = bf / (1.0 + bf);\n  float bend = bf * h * 0.8 * yN * yN * (1.0 - bury * 0.7);\n  float gustBend = (drive * gust * 0.45) / (1.0 + drive * gust * 0.45) * h * 0.8;\n  vec3 rp = vec3(lp.x * c - lp.z * s, lp.y, lp.x * s + lp.z * c);\n  rp.xz += uWindDir * bend;\n  rp.y -= bend * bend * 0.55;\n  vec3 wp = iPos + rp;\n  vec3 side = vec3(c, 0.0, s) * sign(position.x) * 0.45 * (1.0 - far);\n  vec3 N = normalize(vec3(-s, 0.62, c) + side + vec3(uWindDir.x, 0.0, uWindDir.y) * gustBend * 1.6 * (1.0 - far));\n  vec3 sd = normalize(uSunDir);\n  float diff = max(dot(N, sd), 0.0);\n  float trans = pow(max(dot(-N, sd), 0.0), 2.5) * 0.42 * smoothstep(0.1, 0.8, yN) * (1.0 - far * 0.8);\n  vec3 Ng = normalize(vec3(-s, 0.62, c) + vec3(uWindDir.x, 0.0, uWindDir.y) * gustBend * 1.6);\n  float sheen = pow(max(dot(reflect(-sd, Ng), normalize(cameraPosition - wp)), 0.0), 12.0) * 0.20 * yN * (1.0 - far);\n  float ao = mix(0.42, 1.0, smoothstep(0.0, 0.55, yN));\n  vec2 bk = bakedRG(wp.xz);\n  float sh = mix(1.0 - uShadow, 1.0, cloudShade(wp.xz, uTime)) * mix(0.03, 1.0, bk.x);\n  vec3 col = mix(uBase, uTip, clamp(yN * 1.05, 0.0, 1.0));\n  col = mix(col, uDry, iAttr.w * 0.55);\n  col = mix(col, uTop, smoothstep(uTopY, uTopY + 0.08, yN) * uTopK);\n  col *= iAttr2.z * (1.0 - 0.18 * uWet);\n  vec3 lit = col * (bk.y * hemi(N, uAmbCol * 1.15) + uSunCol * (diff * 1.15 + trans + sheen) * sh) * ao;\n  vec3 mass = mix(mix(uBase, uTip, 0.62), uTop, uTopK * 0.3) * (uAmbCol * 1.15 + uSunCol * 0.70 * sh) * 0.94;\n  lit = mix(lit, mass, far);\n  vec3 snowL = uAmbCol * 1.15 + uSunCol * max(sd.y, 0.0) * 1.25 * sh;\n  lit = mix(lit, uSnowCol * (0.80 + 0.20 * yN) * snowL * 0.82, clamp(uSnow * 1.6, 0.0, 0.96));\n  vec4 mv = modelViewMatrix * vec4(wp, 1.0);\n  float fg = fogAmt(-mv.z, uFogDensity);\n  vColor = mix(lit, hazeAt(uFogCol, normalize(wp - cameraPosition), uSunDir, uSunCol, fg), fg);\n  gl_Position = projectionMatrix * mv;\n}",
   "herd-shadow.frag": "varying vec2 vUv; varying float vA;\nvoid main(){\n  float r = length((vUv - 0.5) * 2.0);\n  gl_FragColor = vec4(0.0, 0.0, 0.0, vA * (1.0 - smoothstep(0.35, 1.0, r)));\n}",
@@ -1086,13 +1086,12 @@ function decodeScene(code) {
 function isSceneCode(str) { return /^[0-9a-f]{16,}-[0-9a-f]{8}$/i.test(String(str).trim()); }
 function applyScene(code) {
   var d = decodeScene(code);
-  if (!d) return false;
+  if (!d || switching) return false;
   App.qAuto = d.qAuto; App.qTier = d.qTier; App.qChanges = d.qAuto ? 0 : 99;
   App.clearPanes = d.panes;
   App.pendingT = d.t;
   Prefs.set('panes', d.panes);
-  go(d.seed);
-  return true;
+  return go(d.seed);
 }
 
 function buildParams(seedStr, nonce) {
@@ -1679,7 +1678,6 @@ function buildParams(seedStr, nonce) {
      gravel behind its wall least of all, a marsh bank most */
   P.clearD = clearKind ? clearD * [0, 0.75, 0.6, 0.8, 2.0][clearKind] : 0;
   P.clearWall = clearKind === 2 ? clearWall : 0;
-  P.sky = pickSky(P, P.timeA);
   return P;
 }
 
@@ -1812,12 +1810,19 @@ var Assets = {
     e.tex = t;
     return t;
   },
-  /* keep the pictures of the last few worlds, not of a whole evening's */
+  /* what a picture costs once it is a texture, bytes: four a pixel, mip-maps, and the picture itself */
+  size: function (e) { return e.data && e.data.naturalWidth ? e.data.naturalWidth * e.data.naturalHeight * 6.5 : (e.data ? e.data.byteLength : 0); },
+  /* Keep the pictures of the last few worlds, not of a whole evening's. This
+     runs before the new world is built, so the one still up is spared too. */
   trim: function (keep) {
     var A = Assets, old = Object.keys(A.img).filter(function (k) { return A.img[k].state === 'ok' && keep.indexOf(k) < 0; });
     old.sort(function (a, b) { return A.img[a].at - A.img[b].at; });
-    while (old.length > 40) {
+    var held = old.reduce(function (n, k) { return n + A.size(A.img[k]); }, 0);
+    var room = App.P ? assetsFor(App.P) : [], most = Math.min(window.innerWidth, window.innerHeight) < 600 ? 40e6 : 110e6;
+    while (held > most && old.length) {
       var k = old.shift();
+      held -= A.size(A.img[k]);
+      if (room.indexOf(k) >= 0) continue;
       if (A.img[k].tex) A.img[k].tex.dispose();
       delete A.img[k];
     }
@@ -1826,8 +1831,8 @@ var Assets = {
 
 /* the files a place will ask for at this detail tier */
 function assetsFor(P) {
-  var want = [];
-  if (P.sky) want.push(skyKey(P.sky));
+  var want = [], sky = pickSky(P, hourNow(P));
+  if (sky) want.push(skyKey(sky));
   return want;
 }
 /* ============================================================
@@ -2975,6 +2980,22 @@ function start() {
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) App.clock.getDelta();
   });
+  switching = true;
+  /* first frame, then lift the curtain */
+  var open = function () {
+    wireUp();
+    loop();
+    requestAnimationFrame(landed);
+  };
+  bring(readSeedFromUrl() || randomSeed(), 12000, renderFrame).then(open, function (e) {
+    /* a place that would not build: let the reader ask for another */
+    if (App.P) open(); else { document.getElementById('curtain').classList.add('gone'); switching = false; }
+    throw e;
+  });
+}
+
+/* the controls read the place they act on, so they are joined up once there is one */
+function wireUp() {
   bindUI();
   document.getElementById('hud').classList.toggle('notools', !App.showTools);
   document.getElementById('bTools').setAttribute('aria-expanded', App.showTools ? 'true' : 'false');
@@ -2989,17 +3010,6 @@ function start() {
     window.addEventListener('pointerdown', arm);
     window.addEventListener('keydown', arm);
   }
-
-  switching = true;
-  bring(readSeedFromUrl() || randomSeed(), 12000, function () {
-    /* first frame, then lift the curtain */
-    renderFrame();
-    requestAnimationFrame(function () {
-      document.getElementById('curtain').classList.add('gone');
-      switching = false;
-    });
-    loop();
-  });
 }
 
 /* Fetch what a place is made of, then build it. The keys come from a trial
@@ -3500,6 +3510,11 @@ function skyKey(name) {
   var big = App.qTier > 0 && Math.max(window.innerWidth, window.innerHeight) * Math.min(window.devicePixelRatio || 1, Q().pixel) > 1000;
   return 'sky/' + name + (big ? '' : '-s') + '.webp';
 }
+/* or in the other size, if that is the one that came (the window was resized meanwhile) */
+function skyHere(name) {
+  var k = skyKey(name), other = /-s\.webp$/.test(k) ? k.replace('-s.webp', '.webp') : k.replace('.webp', '-s.webp');
+  return Assets.data(k) || !Assets.data(other) ? k : other;
+}
 /* A grey sky was photographed at one hour and serves them all: how bright it
    is by the hour, and the colour of the light in it. */
 var GREY_HOUR = {
@@ -3509,7 +3524,7 @@ var GREY_HOUR = {
 /* Set the world's sky to the photograph, if it is here: the numbers the light
    is worked out from (updateWeather), and the horizon it fades to. */
 function usePhoto(P, name, time) {
-  var e = name && MANIFEST.sky[name], t = e && Assets.tex(skyKey(name), { mirror: true });
+  var e = name && MANIFEST.sky[name], t = e && Assets.tex(skyHere(name), { mirror: true });
   if (!t) return null;
   var grey = /^(grey|mist)/.test(name) || e.times.indexOf(time) < 0;
   var h = grey ? GREY_HOUR[time] : [1, 1, 1, 1];
@@ -3569,7 +3584,7 @@ function buildSky(scene, P, R, U) {
     })() }
   };
   App.skyU = uni;
-  var ph = App.photo = usePhoto(P, P.sky, P.timeA);
+  var ph = App.photo = usePhoto(P, pickSky(P, hourNow(P)), hourNow(P));
   App.photoWant = null;
   if (ph) {
     uni.uSkyPhoto.value = ph.tex; uni.uHorLut.value = ph.lut;
@@ -8860,6 +8875,14 @@ function canHDR() {
     var r = App.renderer;
     var gl = r.getContext();
     App._hdr = !!(r.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget && gl.getExtension('EXT_color_buffer_float'));
+    /* how many samples a pixel this format can take here (the general limit,
+       which is what three asks for, may be higher) */
+    if (App._hdr) {
+      var can = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.R11F_G11F_B10F, gl.SAMPLES), n = 0;
+      for (var i = 0; can && i < can.length; i++) if (can[i] <= 4) n = Math.max(n, can[i]);
+      App._msaa = n;
+      if (!n) App._hdr = false;
+    }
     /* r128 won't pair a three-channel float target with the RGB transfer
        format that kind of texture insists on, so the pair is put right here */
     var tex2D = gl.texImage2D;
@@ -8901,7 +8924,7 @@ function setupPost() {
     cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
     sceneQ: new THREE.Scene()
   };
-  P.scene.samples = Q().msaa || 4;
+  P.scene.samples = App._msaa;
   P.scene.texture.internalFormat = 'R11F_G11F_B10F';
   for (var i = 0, mw = w >> 1, mh = h >> 1; i < 6 && mw > 7 && mh > 7; i++) {
     if (i) {
@@ -9043,15 +9066,26 @@ function sunlight(out, el) {
 var SUN_TOP = { night: 40, dawn: 12, morning: 45, midday: 80, afternoon: 56, golden: 20, dusk: 7 };
 var MOONLIGHT = [0.50, 0.66, 1.0];
 
+/* the viewer's own hour: how high their sun stands, degrees, and what we call it */
+function liveHour() {
+  var now = new Date(), hr = now.getHours() + now.getMinutes() / 60, rising = hr < 12;
+  var deg = 62 * Math.sin((hr - 6) / 12 * Math.PI);
+  return { deg: deg, key: deg < -8 ? 'night' : (deg < 4 ? (rising ? 'dawn' : 'dusk')
+    : (deg < 16 ? (rising ? 'dawn' : 'golden')
+    : (deg < 38 ? (rising ? 'morning' : 'afternoon') : 'midday'))) };
+}
+function hourNow(P) { return App.liveClock ? liveHour().key : P.timeA; }
 /* On the viewer's own clock the hour moves on, and the photograph with it. */
 function followSky(time) {
   var P = App.P;
-  if (time === App.photo.time || App.photoWant === time) return;
+  if (time === App.photo.time) { App.photoWant = null; return; }
+  if (App.photoWant === time) return;
   App.photoWant = time;
   var name = pickSky(P, time);
   Assets.load(skyKey(name)).then(function () {
-    var ph = App.P === P && App.photoWant === time && usePhoto(P, name, time), S = App.skyU;
-    if (!ph) return;
+    if (App.P !== P || App.photoWant !== time) return;
+    var ph = usePhoto(P, name, time), S = App.skyU;
+    if (!ph) { setTimeout(function () { if (App.photoWant === time) App.photoWant = null; }, 30000); return; }   /* ask again later */
     App.photo.lut.dispose();
     App.photo = ph;
     S.uSkyPhoto.value = ph.tex; S.uHorLut.value = ph.lut; S.uStars.value = ph.stars ? 1 : 0;
@@ -9079,17 +9113,11 @@ function updateWeather(t) {
 
   /* a live clock overrides the seeded hour with the viewer's own */
   if (App.liveClock) {
-    var now = new Date();
-    var hr = now.getHours() + now.getMinutes() / 60;
-    elev = (62 * Math.sin((hr - 6) / 12 * Math.PI)) * Math.PI / 180;
-    var deg = elev * 180 / Math.PI;
-    var rising = hr < 12;
-    var key = deg < -8 ? 'night' : (deg < 4 ? (rising ? 'dawn' : 'dusk')
-      : (deg < 16 ? (rising ? 'dawn' : 'golden')
-      : (deg < 38 ? (rising ? 'morning' : 'afternoon') : 'midday')));
-    A = B = TIMES[key];
+    var live = liveHour();
+    elev = live.deg * Math.PI / 180;
+    A = B = TIMES[live.key];
     k = 0;
-    App.liveLabel = key;
+    App.liveLabel = live.key;
   } else App.liveLabel = null;
 
   var night = clamp((-elev * 180 / Math.PI - 1) / 9, 0, 1);
@@ -9107,7 +9135,7 @@ function updateWeather(t) {
   /* Under a photographed sky the sun stands where the photograph has it: its
      glare is in the picture. A grey sky has none, and keeps the hour's. */
   var ph = App.photo;
-  if (ph) followSky(App.liveClock ? App.liveLabel : P.timeA);
+  if (ph) followSky(hourNow(P));
   if (ph) {
     night = ph.night ? 1 : 0;
     var pel = ph.stars ? clamp(ph.e.el, 6, 40) : (ph.night ? 24 : (ph.grey ? Math.max(ph.e.el * 0.4 + A.elev * 0.6, 2) : Math.min(ph.e.el, SUN_TOP[ph.time])));
@@ -10198,7 +10226,7 @@ function transition(build, delay, seed) {
   switching = true;
   var curtain = document.getElementById('curtain');
   curtain.classList.remove('gone');
-  var lift = function () { requestAnimationFrame(function () { curtain.classList.add('gone'); switching = false; prefetch(); }); };
+  var lift = function () { requestAnimationFrame(landed); };
   var fail = function (e) { switching = false; curtain.classList.add('gone'); throw e; };
   /* what the next place needs is fetched while the curtain falls */
   if (seed != null) Assets.ready(assetsFor(buildParams(seed)), 9000);
@@ -10209,6 +10237,17 @@ function transition(build, delay, seed) {
   }, delay || 440);
   return true;
 }
+/* the new place is up */
+function landed() {
+  document.getElementById('curtain').classList.add('gone');
+  switching = false;
+  var next = App.waiting;
+  App.waiting = null;
+  if (next) next(); else prefetch();
+}
+/* A choice made while a place is still arriving is kept, and made once it is
+   here (the last one, if there were several). */
+function whenFree(fn) { if (switching) App.waiting = fn; else fn(); }
 function go(seed) {
   if (!parseSeed(seed).valid) return false;
   return transition(null, 0, seed);
@@ -10330,12 +10369,7 @@ function bindUI() {
     var valid = isSceneCode(v) || parseSeed(v).valid;
     if (!valid) { pasteMsg.textContent = 'That is not an Ingredients-Seed or a seed. A seed is up to eight hex characters.'; return; }
     closePaste();
-    /* a build may already be under way; if so, try again once it has landed */
-    var attempt = function (n) {
-      var ok = isSceneCode(v) ? applyScene(v) : go(v);
-      if (!ok && n > 0) setTimeout(function () { attempt(n - 1); }, 600);
-    };
-    attempt(4);
+    whenFree(function () { if (isSceneCode(v)) applyScene(v); else go(v); });
   };
   document.getElementById('bPaste').addEventListener('click', openPaste);
   document.getElementById('pasteGo').addEventListener('click', submitPaste);
@@ -10368,9 +10402,12 @@ function bindUI() {
     }
     sel.innerHTML = html;
     sel.addEventListener('change', function () {
-      App.locks[key] = sel.value || null;
-      var cur = parseSeed(App.P.seed);
-      go(seedString(cur.base, cur.nonce, App.locks));
+      var v = sel.value || null;
+      whenFree(function () {
+        App.locks[key] = v;
+        var cur = parseSeed(App.P.seed);
+        go(seedString(cur.base, cur.nonce, App.locks));
+      });
     });
     return sel;
   };
@@ -10406,9 +10443,12 @@ function bindUI() {
     if (e.key === 'Escape' && !document.getElementById('pick').hidden) setPickOpen(false);
   });
   document.getElementById('selNight').addEventListener('change', function () {
-    App.locks.night = this.value === 'off' ? 'off' : null;
-    var c1 = parseSeed(App.P.seed);
-    go(seedString(c1.base, c1.nonce, App.locks));
+    var v = this.value === 'off' ? 'off' : null;
+    whenFree(function () {
+      App.locks.night = v;
+      var c1 = parseSeed(App.P.seed);
+      go(seedString(c1.base, c1.nonce, App.locks));
+    });
   });
   document.getElementById('selClock').addEventListener('change', function () {
     App.liveClock = this.value === 'live';
@@ -10424,10 +10464,12 @@ function bindUI() {
   });
 
   document.getElementById('bClear').addEventListener('click', function () {
-    for (var key in App.locks) App.locks[key] = null;
-    syncPicks();
-    var cur0 = parseSeed(App.P.seed);
-    go(seedString(cur0.base, cur0.nonce, App.locks));
+    whenFree(function () {
+      for (var key in App.locks) App.locks[key] = null;
+      syncPicks();
+      var cur0 = parseSeed(App.P.seed);
+      go(seedString(cur0.base, cur0.nonce, App.locks));
+    });
   });
 
   document.getElementById('bShuffle').addEventListener('click', function () {
@@ -10446,7 +10488,7 @@ function bindUI() {
     } else {
       Prefs.set('qAuto', false);
       Prefs.set('qTier', next - 1);
-      setTier(next - 1, false);
+      whenFree(function () { setTier(next - 1, false); });
     }
   });
 

@@ -1,7 +1,7 @@
 /* Runs the checks in order and prints a summary.
      node run.js [--quick]            static, then the browser tests
      node run.js static               build check, syntax, lint
-     node run.js browser [--quick]    scenes, reshuffle, determinism, shaders (needs a GPU or SwiftShader)
+     node run.js browser [--quick]    scenes, assets, reshuffle, determinism, shaders (needs a GPU or SwiftShader)
    --quick is passed to scenes.js and shaders.js (one seed / two lock sets); no other
    argument is forwarded - run a script directly for its other options. */
 'use strict';
@@ -9,7 +9,7 @@ var cp = require('child_process'), path = require('path');
 
 var GROUPS = {
   static: ['static.js'],
-  browser: ['scenes.js', 'reshuffle.js', 'determinism.js', 'shaders.js']
+  browser: ['scenes.js', 'assets.js', 'reshuffle.js', 'determinism.js', 'shaders.js']
 };
 var QUICK = ['scenes.js', 'shaders.js'];
 var args = process.argv.slice(2), quick = args.indexOf('--quick') >= 0;
