@@ -9,6 +9,7 @@ void main(){
   float a = clamp((t.a - 0.45) / max(fwidth(t.a), 0.15) + 0.5, 0.0, 1.0);
   if (a < 0.04) discard;
   vec3 A = texture2D(uLit, vUv).rgb, B = texture2D(uLit2, vUv).rgb;
+  if (vP.x < 0.0) A.rg = A.gr;       /// a mirrored picture
   A *= A * 1.5; B.xy *= B.xy * 1.5;
   float under = min(A.r, A.g) * 0.6, x = vP.z / max(uOpen.z, 0.1);
   /// the further to one side it stands, the more the window is on its other side

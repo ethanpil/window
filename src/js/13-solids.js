@@ -260,7 +260,7 @@ function solidMat(U, colour, opts) {
     uniforms: {
       uScan: { value: scan && scan.map }, uScanN: { value: scan && scan.nor },
       uScanM: { value: new THREE.Vector2(scan ? 1 / scan.m : 1, opts.scanK == null ? 1.2 : opts.scanK) },
-      uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol,
+      uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbCol: U.uAmbCol, uSnow: U.uSnow, uSnowCol: U.uSnowCol,
       uFogCol: U.uFogCol, uFogDensity: U.uFogDensity, uHazeK: U.uHazeK, uShadow: U.uShadow, uShadowMap: U.uShadowMap, uShadowOrigin: U.uShadowOrigin, uShadowScale: U.uShadowScale,
       uBody: { value: new THREE.Color(colour) },
       uSpine: { value: new THREE.Color(opts.spineCol || '#e8dfb4') },

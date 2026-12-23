@@ -45,17 +45,19 @@ function mouldGeo(P, prof, smooth) {
     var x = f[0] + g[0], z = f[1] + g[1], l = Math.hypot(x, z) || 1;
     return [x / l, z / l];
   };
+  var lane = 0;
   for (j = 0; j < n; j++) {
     var s0 = side[j], sp = side[(j + n - 1) % n], sn = side[(j + 1) % n];
     var bend = function (q) { return s0[0] * q[0] + s0[1] * q[1] > 0.9 ? [(s0[0] + q[0]) / 2, (s0[1] + q[1]) / 2] : s0; };   /* an arch is round */
     var n0 = bend(sp), n1 = bend(sn), jn = (j + 1) % n;
+    if (s0[0] * sp[0] + s0[1] * sp[1] < 0.9) lane += 0.37;            /* round a corner, another board */
     for (i = 0; i < face.length; i++) {
       var c = [[i, j, n0, 0], [i, jn, n1, 0], [i + 1, jn, n1, 1], [i, j, n0, 0], [i + 1, jn, n1, 1], [i + 1, j, n0, 1]];
       for (k = 0; k < 6; k++) {
         var v = c[k], r = rings[v[0]][v[1]], h = at(i, v[3]);
         pos.push(r.x, r.y, prof[v[0]][1]);
         nor.push(v[2][0] * h[0], v[2][1] * h[0], h[1]);
-        uv.push(along + (v[1] === jn ? s0[2] : 0), across[v[0]] + 0.37 * j);
+        uv.push(along + (v[1] === jn ? s0[2] : 0), across[v[0]] + lane);
       }
     }
     along += s0[2];
@@ -128,7 +130,7 @@ function buildSill(g, P, y, z) {
   list.forEach(function (o, i) {
     var t = M.sheet.tiles[o.tile % M.sheet.tiles.length], h = t[5] * o.size, wide = h * t[4], half = wide / 2;
     var x = clamp(o.at * w, -w + half + 0.05, w - half - 0.05), zz = z + clamp(room * 0.48, 0.12, 0.26);
-    a.set([x, y, zz, o.flip], i * 4); b.set([h, t[4], 0.05, 0], i * 4); c.set(t.slice(0, 4), i * 4);
+    a.set([x, y, zz, o.flip], i * 4); b.set([h, t[4], t[6] || 0.05, 0], i * 4); c.set(t.slice(0, 4), i * 4);
     App.roomU.uStand.value[i].set(x, zz, Math.min(half, 0.13), 1);
   });
   geo.setAttribute('iPos', new THREE.InstancedBufferAttribute(a, 4));

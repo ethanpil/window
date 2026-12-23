@@ -64,7 +64,7 @@ varying vec3 vW; varying vec3 vN; varying float vFog;
 /// hollows first; a deep one covers everything
 float snowLaid(float lieN, float fineN, float ny){
   float want = uSnow * (0.35 + 0.65 * smoothstep(0.55, 0.95, ny));
-  return smoothstep(0.42, 0.62, lieN * 0.6 + fineN * 0.25 + want * 1.25 - 0.55) * min(1.0, want * 1.5);
+  return smoothstep(0.42, 0.62, lieN * 0.6 + fineN * 0.25 + want * 1.25 - 0.55 + 0.4 * smoothstep(0.26, 0.46, want)) * min(1.0, want * 1.5);
 }
 #ifdef SCAN
 #include "scan.glsl"

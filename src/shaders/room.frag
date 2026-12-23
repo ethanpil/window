@@ -36,7 +36,7 @@ void main(){
   N = normalize(N + (T * nn.x + B * nn.y) * m);
   hollow = nt.b;
 #else
-  alb *= texture2D(uMap, vUv / uPer).rgb;
+  alb *= lin(texture2D(uMap, vUv / uPer).rgb);
 #endif
   float ey = clamp(uEyeY, uOpen.y + 0.05, uOpen.w - 0.05);
   /// a surface in the plane of the glass has the light at its back
@@ -46,7 +46,7 @@ void main(){
   sky = max(sky, out1 * (0.5 + 0.5 * N.y) * 0.8);
   /// corners: where the sill, the reveals and the frame meet, light is lost
   vec3 far = abs(flatN);
-  float ins = step(p.z, 0.0);
+  float ins = step(p.z, -0.001);
   float dx = min(p.x - uOpen.x, uOpen.z - p.x), dy = p.y - uOpen.y, dz = p.z - uPlane - 0.05;
   float ao = 1.0 - 0.42 * exp(-max(dx, 0.0) * 13.0) * (1.0 - far.x) * ins;
   ao *= 1.0 - 0.42 * exp(-max(dy, 0.0) * 13.0) * (1.0 - far.y) * step(0.0, dy) * ins;

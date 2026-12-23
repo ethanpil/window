@@ -1,6 +1,6 @@
 #include "tone.glsl"
 uniform vec3 uSpine, uTipCol, uBody2, uLichen, uBody; uniform float uRib, uNodes, uGrain, uRibN, uSpines, uTipMix, uBarkN, uBarkPlate, uTwoTone, uVarn;
-uniform vec3 uSunDir, uSunCol; uniform float uShadow, uTime, uLift, uThin;
+uniform vec3 uSunDir, uSunCol, uSnowCol; uniform float uSnow, uShadow, uTime, uLift, uThin;
 #include "common.glsl"
 /// A computed pattern has no mip chain, so once its stripes are finer than
 /// a pixel it turns to moire. This measures how fast the pattern's own
@@ -209,6 +209,11 @@ void main(){
     c *= 1.0 + 0.22 * (plate - 0.5) * min(kB, bandLimit(vUp, uBarkPlate * 4.0));
     float gn = h3(vec3(floor(u * 3.0), floor(vUp * 70.0), 3.0));
     c *= 1.0 + 0.14 * (gn - 0.5) * bandLimit(vUp, 70.0);
+  }
+  /// snow lies on what faces the sky: stones, walls, roofs
+  if (uGrain > 1.5) {
+    float lies = smoothstep(0.24, 0.5, uSnow) * smoothstep(0.42, 0.72, Nw.y + 0.25 * (vn3(vWp * 3.1) - 0.5));
+    c = mix(c, mix(uSnowCol * 0.82 * (vCol / max(uBody, vec3(0.02)) + uSunCol * diff * sh), vHaze, vFogF), lies);
   }
   gl_FragColor = vec4(c, 1.0);
   gl_FragColor.rgb = tone(gl_FragColor.rgb);

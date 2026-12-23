@@ -187,6 +187,7 @@ def render(models, work, names):
         depth = d @ f; px = d[:, 0] / depth; py = (d @ u) / depth
         half = float(max(abs(px.min()), abs(px.max()))) * 1.01; lo = float(np.percentile(py, 0.02)) if not opt.get('up') else float(py.min()); hi = float(py.max()) * 1.0
         hi += (hi - lo) * 0.006
+        at = np.array([0, dist * math.cos(up), z0 - eye.z]); foot_ = float(((at @ u) / (at @ f) - lo) / (hi - lo))      # where it stands, up the picture
         H = opt.get('px', 1024); W = int(math.ceil(H * 2 * half / (hi - lo) / 4) * 4)
         cam = bpy.data.cameras.new('c'); co_ = bpy.data.objects.new('c', cam); sc.collection.objects.link(co_); sc.camera = co_
         co_.location = eye; co_.rotation_euler = (math.pi / 2 - up, 0, 0); cam.clip_end = 1e5; cam.clip_start = dist * 0.01
@@ -217,7 +218,7 @@ def render(models, work, names):
         if opt.get('still'): diff = alb           # polished brass has no diffuse colour of its own
         lum = lambda x: x @ np.array([.2126, .7152, .0722], np.float32)
         resp = np.stack([lum(get('Combined_' + g)) for g in GROUPS], -1)
-        np.savez(os.path.join(work, name + '.npz'), alpha=alpha, leaf=leaf, diff=diff, alb=alb, resp=resp, size=h, foot=0.5)
+        np.savez(os.path.join(work, name + '.npz'), alpha=alpha, leaf=leaf, diff=diff, alb=alb, resp=resp, size=(hi - lo) * dist if opt.get('still') else h, foot=foot_)
         os.remove(fp)
         print('done', name, W, H, 'h=%.1f' % h, '%.0fs' % (time.time() - t0), 'leaf diff/alb %.2f' % float(lum(diff)[leaf > .9].mean() / max(1e-6, lum(alb)[leaf > .9].mean()) if (leaf > .9).any() else 0), flush=True)
 
@@ -329,7 +330,7 @@ def pack(work, out, names):
                 L1[sl] = np.sqrt(np.clip(R[..., [0, 1, 2]] * k / 1.5, 0, 1)); a2[sl] = A2
                 L2[sl] = np.stack([np.sqrt(np.clip(R[..., 4] * k / 1.5, 0, 1)), np.sqrt(np.clip(R[..., 5] * k / 1.5, 0, 1)), shrink(M, w_ // 2, h_ // 2)], -1)
                 q = (A > .8) & (M > .7); leafsum += C[q].sum(0); leafn += q.sum()
-                tiles.append([round(x / W, 5), round(1 - (y_ + h_) / H, 5), round(w_ / W, 5), round(h_ / H, 5), round(w_ / h_, 4), round(float(z['size']), 2)])
+                tiles.append([round(x / W, 5), round(1 - (y_ + h_) / H, 5), round(w_ / W, 5), round(h_ / H, 5), round(w_ / h_, 4), round(float(z['size']), 3 if name == 'sill' else 2)] + ([round(float(z['foot']), 3)] if name == 'sill' else []))
                 x += w_ + gap
             y += rh
         rgb = np.clip(enc(spread(col, al)), 0, 1); L1 = spread(L1, a2); L2m = spread(L2, a2)
