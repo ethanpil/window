@@ -32,6 +32,7 @@ function plantSet(P, kind) {
 function plantsFor(P) {
   var kinds = (P.props || []).map(function (s) { return s.kind; }), want = [];
   if (P.treeline) kinds.push(P.treelineKind);
+  if (BOUNDARY_KINDS.shelter.biomes.indexOf(P.biomeKey) >= 0) kinds.push(beltKind(P));
   if (BOUNDARY_KINDS.hedge && BOUNDARY_KINDS.hedge.biomes.indexOf(P.biomeKey) >= 0) kinds.push('hedge');
   if (/^(city|penthouse|urban)$/.test(P.biomeKey)) kinds.push('broadleaf');
   kinds.forEach(function (k) {
@@ -81,17 +82,22 @@ function buildPlants(scene, P, U, kind, items, opts) {
   items = items.slice().sort(function (a, b) { return b[0] * b[0] + b[2] * b[2] - a[0] * a[0] - a[2] * a[2]; });
   for (var i = 0; i < n; i++) {
     var it = items[i], pick = tiles;
+    /* a street tree is kept off the road and the house fronts */
+    if (opts.slim) pick = tiles.filter(function (t) { return t[4] < 1; });
     /* a young conifer is not a shrunk old one */
     if (kind === 'pine') pick = tiles.filter(function (t) { return it[3] < 9 ? t[5] < 12 : t[5] > 10; });
     var t = S.pick(pick.length ? pick : tiles), h = it[3];
-    iPos[i * 3] = it[0]; iPos[i * 3 + 1] = it[1]; iPos[i * 3 + 2] = it[2];
+    /* a bush is as wide as it is high and stands on its skirts: on a slope it
+       is set in deep enough for its lower side to meet the ground */
+    iPos[i * 3] = it[0]; iPos[i * 3 + 1] = it[1] - (opts.H ? Math.min(slopeAt(opts.H, it[0], it[2]), 0.8) * h * t[4] * 0.4 : 0); iPos[i * 3 + 2] = it[2];
     iAttr[i * 4] = h; iAttr[i * 4 + 1] = t[4] * (opts.wide || 1) * S.range(0.92, 1.1) * (S.f() < 0.5 ? -1 : 1);
     iAttr[i * 4 + 2] = S.range(0, 6.283); iAttr[i * 4 + 3] = 1;
     iRect.set(t.slice(0, 4), i * 4);
     c.copy(ca).lerp(cb, S.f()).multiplyScalar(S.range(0.88, 1.12));
     iTint[i * 3] = c.r * S.range(0.94, 1.06); iTint[i * 3 + 1] = c.g; iTint[i * 3 + 2] = c.b * S.range(0.9, 1.1);
   }
-  return plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, { sway: opts.sway || 0.03, k: lc.k, bands: 5, noTrim: opts.noTrim });
+  /* never thinned: the nearest are last, and they are few and cheap */
+  return plantMesh(scene, U, M, n, iPos, iAttr, iRect, iTint, { sway: opts.sway || 0.03, k: lc.k, bands: 5, noTrim: true });
 }
 
 /* The card every plant shares. o: sway, k (leafK), bands up the card; near:
@@ -150,6 +156,8 @@ function buildTurf(scene, P, U, H, ok) {
   var lin = function (h) { return new THREE.Color(h).convertSRGBToLinear(); };
   var base = lin(P.grass.cb || P.grass.base), tip = lin(P.grass.ct || P.grass.tip), dry = lin(P.grass.dry), c = new THREE.Color();
   var reach = P.coverRows ? 46 : 33, tiles = M.sheet.tiles, tall = P.grassHeight > 0.42;
+  /* on a mown lawn (ok: 0.2) the scanned turf underneath is all there is to
+     see; the long grass thins out toward its edge */
   while (n < want && guard < want * 8) {
     guard++;
     var a = TR.range(-1.25, 1.25), r = 1.3 + Math.pow(TR.f(), 1.45) * reach, x = Math.sin(a) * r, z = -Math.cos(a) * r;
@@ -185,7 +193,7 @@ function plantFlowers(scene, P, U, sp, n, iPos, iAttr) {
   var pos = iPos.slice(0, m * 3), attr = new Float32Array(m * 4), rect = new Float32Array(m * 4), tint = new Float32Array(m * 3);
   var g = new THREE.Color(P.grass.cb || P.grass.base).convertSRGBToLinear();
   for (var i = 0; i < m; i++) {
-    var h = Math.max(tile[5] * FR.range(0.9, 1.35), P.grassHeight * (dense ? 1.15 : 0.85));
+    var h = Math.max(Math.min(tile[5], 0.4) * FR.range(0.9, 1.35) * (P.flowerScale || 1), P.grassHeight * (dense ? 1.15 : 0.85));
     attr[i * 4] = h; attr[i * 4 + 1] = tile[4] * FR.range(0.8, 1.05) * (FR.f() < 0.5 ? -1 : 1);
     attr[i * 4 + 2] = iAttr[i * 3 + 1]; attr[i * 4 + 3] = iAttr[i * 3 + 2];
     pos[i * 3 + 1] -= h * 0.04;

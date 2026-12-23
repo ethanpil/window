@@ -8,6 +8,11 @@ var BOUNDARY_KINDS = {
   fence:    { biomes: ['meadow', 'hayfield', 'farmland', 'savanna', 'oasis', 'river', 'moor', 'canyon'], w: 4 },
   shelter:  { biomes: ['farmland', 'hayfield', 'orchard', 'blossom', 'meadow', 'lavender'], w: 3 }
 };
+/* what a shelter belt is planted with; asked before the place is built, too,
+   to fetch its pictures (plantsFor) */
+function beltKind(P) {
+  return P.seasonKey === 'winter' || RNG(P.base + '/belt').f() < 0.5 ? 'broadleaf' : 'pine';
+}
 function boundaryPost(R) {
   var B = { pos: [], nor: [], idx: [], rib: [] };
   pushBox(B, 0, 0.55, 0, 0.055, 0.55, 0.055, 0);
@@ -129,7 +134,7 @@ function buildHedgeLines(scene, P, U, H, lines, hgt, HR) {
       p[5] *= 0.62; p[6] = 0.4;
     });
   });
-  buildPlants(scene, P, U, 'hedge', twigs, { name: 'hedge', noTrim: true, sway: 0.015 });
+  buildPlants(scene, P, U, 'hedge', twigs, { name: 'hedge', sway: 0.015 });
   var col = new THREE.Color(P.seasonKey === 'winter' ? '#3f4430' : (P.seasonKey === 'autumn' ? '#4c4a2a' : '#34482a')).multiplyScalar(P.treeTint || 1);
   if (twigs.length) col.multiplyScalar(0.35);
   var mat = solidMat(U, '#' + col.getHexString(), { rib: 0, grain: 3, spines: 0, aoH: 0.5,
@@ -221,7 +226,7 @@ function buildBoundaries(scene, P, R, U, H) {
     var HRb = RNG(P.base + '/build/hedges' + (P.nonce ? '/' + P.nonce : ''));
     buildHedgeLines(scene, P, U, H, hedges, HRb.range(1.5, 2.6), HRb);
   }
-  if (trees.length) boundaryBillboards(scene, P, R, U, H, trees, P.seasonKey === 'winter' ? 'broadleaf' : (R.f() < 0.5 ? 'pine' : 'broadleaf'));
+  if (trees.length) boundaryBillboards(scene, P, R, U, H, trees, beltKind(P));
 }
 /* A low stone wall along the far edge of a gravel terrace: the line where
    the kept ground stops and the country starts, with a gap where a path
@@ -244,7 +249,7 @@ function buildTerraceWall(scene, P, U, H) {
 
 function boundaryBillboards(scene, P, R, U, H, items, kind) {
   var BS = RNG(P.base + '/build/belt' + (P.nonce ? '/' + P.nonce : ''));
-  if (buildPlants(scene, P, U, kind, items.map(function (t) { return [t[0], H(t[0], t[1]) - t[2] * 0.02, t[1], t[2]]; }), { name: 'belt', noTrim: true })) return;
+  if (buildPlants(scene, P, U, kind, items.map(function (t) { return [t[0], H(t[0], t[1]) - t[2] * 0.02, t[1], t[2]]; }), { name: 'belt' })) return;
   var quad = new THREE.PlaneGeometry(1, 1);
   quad.translate(0, 0.5, 0);
   var geo = new THREE.InstancedBufferGeometry();

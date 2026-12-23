@@ -334,7 +334,7 @@ function buildProps(scene, P, R, U, H) {
     if (pics) {
       buildPlants(scene, P, U, spec.kind, items.map(function (t) {
         return [t[0], H(t[0], t[1]) - t[2] * (0.012 + (t[3] || 0)), t[1], t[2]];
-      }), { name: si + spec.kind, sway: 0.03 });
+      }), { name: si + spec.kind, sway: 0.03, H: /shrub|bush|creosote/.test(spec.kind) ? H : null });
     } else {
     var quad = new THREE.PlaneGeometry(1, 1);
     quad.translate(0, 0.5, 0);
