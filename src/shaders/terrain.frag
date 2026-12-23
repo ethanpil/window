@@ -573,7 +573,7 @@ void main(){
     float tu = vW.y / uStepH;
     float kT = 1.0 - smoothstep(0.30, 0.85, fwidth(tu));
     float bund = (1.0 - smoothstep(0.08, 0.22, abs(fract(tu) - 0.5))) * kT * smoothstep(22.0, 48.0, length(vW.xz));
-    float level = max(1.0 - smoothstep(0.02, 0.10, slope), kT * smoothstep(40.0, 90.0, length(vW.xz))) * (1.0 - bund);
+    float level = max(1.0 - smoothstep(0.02, 0.10, slope), kT * smoothstep(40.0, 90.0, length(vW.xz))) * (1.0 - bund) * (1.0 - onPath) * (1.0 - inClear);
     /// each tread is cut into plots; in some the rice is up and hides the
     /// water, in others it is a mirror with a few seedlings in it
     float tid = floor(tu + 0.5), aw = (vW.x * 0.8 + vW.z * 0.6) / 34.0 + tid * 0.37;

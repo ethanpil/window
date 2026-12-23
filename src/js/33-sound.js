@@ -2,7 +2,7 @@
    11. ambient sound (opt-in)
    ============================================================ */
 var Sound = {
-  ready: false, on: false, layers: [], voices: 0, rec: [], recBufs: {}, recorded: false,
+  ready: false, on: false, layers: [], voices: 0, rec: [], recBufs: {}, coming: {}, recorded: false,
 
   /* ---- one-time graph: sources -> pan -> dry + reverb -> master -> limiter ---- */
   build: function () {
@@ -473,7 +473,9 @@ var Sound = {
   decoded: function (name) {
     var self = this, key = 'sound/' + name + '.mp3';
     if (this.recBufs[name]) return Promise.resolve(this.recBufs[name]);
-    return Assets.load(key).then(function () {
+    if (this.coming[name]) return this.coming[name];      /* two places in a row may want the same one */
+    var done = function (b) { delete self.coming[name]; return b; };
+    return (this.coming[name] = Assets.load(key).then(function () {
       var data = Assets.data(key);
       if (!data) return null;
       delete Assets.img[key];             /* decoding takes the bytes away */
@@ -481,7 +483,7 @@ var Sound = {
         var no = function () { res(null); };
         try { var p = self.ctx.decodeAudioData(data, function (b) { self.recBufs[name] = b; res(b); }, no); if (p && p.catch) p.catch(no); } catch (e) { no(); }
       });
-    });
+    }).then(done, function () { return done(null); }));
   },
   /* Bring in the recordings of this place, and see out those of the last one.
      The synthesised sound carries on until they are here, and for good if
@@ -496,7 +498,9 @@ var Sound = {
       var beds = want.filter(function (q, i) { return bufs[i] && !q[2].once; });
       /* keep what this place uses, let the rest go: a minute of sound is ten megabytes or more */
       for (var n in self.recBufs) if (!want.some(function (q) { return q[0] === n; })) delete self.recBufs[n];
-      if (!beds.length || beds.length < want.filter(function (q) { return !q[2].once; }).length) return;
+      /* one missing: play the rest, and ask again when sound is next switched on */
+      if (want.some(function (q, i) { return !bufs[i]; })) self.recFor = null;
+      if (!beds.length) return;
       beds.forEach(function (q) { self.bedOf(q[0], q[1], q[2]); });
       self.recorded = true;
       self.syn.gain.setTargetAtTime(0, self.ctx.currentTime, 1.5);
@@ -600,7 +604,7 @@ var Sound = {
 
   /* ---- birds: partials, vibrato and a syllable rhythm, heard across a field ---- */
   call: function () {
-    if (!this.on || !this.ctx || !this.voice || this.voices > 3 || this.recorded) return;
+    if (!this.on || !this.ctx || !this.voice || this.voices > 3 || (this.recorded && this.voice !== 'hawk')) return;
     var ctx = this.ctx, self = this;
     var kind = this.voice, t0 = ctx.currentTime + 0.02;
     var out = ctx.createGain();
